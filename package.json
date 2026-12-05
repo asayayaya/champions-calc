@@ -1,0 +1,14 @@
+{
+  "name": "champions-calc",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Pokémon Champions damage calculator + team builder, built on top of smogon/damage-calc",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:quick": "node tools/build.mjs --offline --skip-install",
+    "regulation": "node tools/regulation-check.mjs",
+    "check": "node tools/sanity-check.mjs",
+    "serve": "node tools/serve.mjs"
+  }
+}

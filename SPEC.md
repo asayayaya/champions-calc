@@ -1,0 +1,82 @@
+# Champions Calc：產品規格
+
+2026-12-05 與用戶逐項確認。之後的改動要先跟用戶確認，再更新這份文件。
+
+## 範圍
+- 自己用的網站，英文介面，只做電腦版，不做帳號。
+- 只支援 Pokémon Champions 的**當前 regulation**，舊 regulation 不保留。
+- Singles（官方排位，即 Showdown 的 BSS）和 Doubles（VGC）都做。網站頂部有全站 Singles / Doubles 切換，同時決定：
+  - dropdown 顯示哪個格式的 usage set
+  - calc 預設的場地
+  - team strip 只列出哪個格式的隊伍
+
+## 架構
+- 基於 smogon/damage-calc（MIT）。repo 只放我們自己的檔案，每次建置時抓上游最新 master，再套上我們的改動（見 README）。
+- 上游原有的檔案一律不改：靠建置後的轉換（`tools/transform.mjs`）和自己的 CSS/JS（`web/`）。
+- Hosting：GitHub Pages，`asayayaya/champions-calc`（public）。
+- 隊伍存在瀏覽器（localStorage）。提供「Backup all teams」下載備份檔和還原，超過 30 天沒備份會提醒。
+
+## 每日自動更新
+- 每天自動跑：偵測 regulation、抓上游最新代碼、建置、跑引擎測試、合理性檢查，全部通過才上線。失敗時舊版本照常運作，並寄 email 通知。
+- 網站頂部顯示 regulation 和更新日期。
+- 偵測到新 regulation，但上游 calc 引擎在那之後沒有更新過：網站顯示黃色提示，同時寄 email。上游超過 7 天還沒跟上，而用戶急著用，才由 Claude 手動補機制。
+
+## 數據
+- **Doubles 真實 set：** 來自 Limitless 比賽的公開隊伍表。
+  - 只算當前 regulation、參賽至少 32 人、最近 30 天的比賽，所有參賽者的隊伍都算。
+  - 道具、特性、4 個招式相同就算同一個 set，nature 取這組最常見的。每隻寶可夢取前 3 個。
+  - SP 用天梯數據裡同一寶可夢配同一 nature 最常見的分配來補，並標示 "SP: ladder estimate"。
+  - 新 regulation 至少有 100 支隊伍才切換。
+- **合成 set（兩種格式都有）：** 每個欄位取最常見的組合。
+  - 以 Pikalytics 每日數據為主，Smogon 月度統計做後備（1630 段，樣本不夠時用 1500）。
+  - 新 regulation 在 Pikalytics 有數據，而且該寶可夢使用率至少 1%，才切換。
+- **Singles 只有合成 set**，因為沒有比賽隊伍表可用。
+- **換 regulation 的空窗期：** 沿用上一個 regulation 在新規則下仍合法的 set，標示 "from Reg X"。
+- **合法清單：** 每天從 Showdown 的 Champions 數據生成。
+- 上游的 Smogon 分析 set、舊 regulation 的 set、上游自己的 usage set 全部隱藏，改用我們自己生成的數據。
+
+## Calc
+- **搜尋 dropdown：**
+  - 排序是：我的隊伍 set（`Species (Team: 名稱 · slot N)`）、比賽真實 set、合成 set、Blank Set。
+  - 只顯示當前格式的 set。
+- **SP preset：**
+  - 選項有 HP/Def、HP/SpD、Atk/Spe、SpA/Spe、HP/Atk、HP/SpA、Reset。
+  - 按下去會覆蓋整個 SP 分配：兩項各 32 點，剩下 2 點固定放（HP/Def 放 SpD，HP/SpD 放 Def，其餘放 HP）。
+  - 不改 nature。
+  - 另外加上 66 點總上限檢查。
+- **左邊 strip：** 我的隊伍 6 格，點一下載入左邊。Switch team 的 dropdown 只列出當前格式的隊伍。
+- **右邊 strip：** 對手隊伍。可以貼 pokepaste 網址或文字、選已存的隊伍，或者逐隻從 usage set 選。點一下載入右邊。貼上的隊伍會記住到下次打開，另外有 "Save as team" 按鈕。
+- **Mega：** 帶 Mega Stone 的寶可夢直接載入 Mega 形態，格子上有開關可以切回原形態。usage set 也一樣。
+- **修改：** 在 calc 裡的修改只是暫時的，按 "Save to team" 才會寫回隊伍，改過的格子標 "modified"。
+- 網站記住上次選的格式和隊伍。寶可夢圖示用 Showdown 的 sprites。
+
+## Team builder（Showdown 式版面）
+- **版面：** 左邊是隊伍列表，中間 6 格，右邊是 usage set 列表（每個寶可夢最多 3 個真實 set 加 1 個合成 set）。按 Apply 會覆蓋整格，可以 Undo。
+- **匯入：** pokepaste 網址（用 `/json` 端點；標題變隊名，notes 變備註）或 Showdown 格式文字。
+- **匯出：**
+  - "Copy as text"
+  - "Export to Pokepaste"：用表單 POST 到 pokepast.es，開新分頁，得到的網址任何人都能看
+- **格式：** SP 寫在 `EVs:` 那一行，跟 Showdown 和 pokepaste 一致。
+- **合法性：**
+  - 下拉選單只列出合法選項，不合法的標紅。
+  - Species Clause、Item Clause 或 SP 超過 66 時顯示警告，但不阻止儲存。
+- **換 regulation 後：** 不合法的隊伍保留並標紅，不會自動刪除。
+- **每支隊伍：** 有格式標籤，有 Team ID 欄位（遊戲內 Replica Team 代碼，只是文字，可以一鍵複製），可以改名、複製、刪除。
+
+## 開發順序
+1. **基礎：** repo、網站上線、每日自動更新。
+2. **Calc 小功能：** SP preset、66 點上限、dropdown 過濾。
+3. **Team builder：** 加上合成 set 的數據管道。
+4. **串連：** dropdown 加入自己隊伍的 set、左右兩條 strip、Save to team。
+
+Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
+
+## 之後再做（v2）
+- Speed tier 對照、威脅矩陣（我的 6 隻 vs usage 前 20 名）。
+- 自訂 SP preset、usage set 的部分套用。
+
+## 已知事實（2026-12-05 查證）
+- 當前是 Reg M-D，2026-12-02 到 2027-03-03。每 10–13 週換一次，週三 02:00 UTC 切換。
+- SP 規則：總共 66 點，每項最多 32 點，IV 固定 31，等級 50。只有 Mega，沒有 Tera。
+- 上游 calc 把 Champions 當成 generation 0，SP 透過 `evs` 欄位傳入。
+- Showdown 格式 ID：`gen9championsvgc2026regmd`、`gen9championsbssregmd`。

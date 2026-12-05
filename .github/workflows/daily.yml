@@ -1,0 +1,69 @@
+name: Daily update & deploy
+
+# Every day: detect the current regulation, rebuild the site from the latest smogon/damage-calc,
+# test it, and deploy it to GitHub Pages. If anything fails, nothing is deployed (the previous version
+# stays live) and GitHub emails the repo owner about the failed run.
+
+on:
+  schedule:
+    # 03:30 UTC daily. Champions regulations roll over on Wednesdays at 02:00 UTC.
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Detect current regulation (Pokémon Showdown formats)
+        run: node tools/regulation-check.mjs
+
+      - name: Save regulation state if it changed
+        run: |
+          if ! git diff --quiet -- state/regulation.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/regulation.json
+            git commit -m "Regulation changed to Reg $(node -p "require('./state/regulation.json').regulation")"
+            git push
+          fi
+
+      - name: Build from latest smogon/damage-calc and run engine tests
+        run: node tools/build.mjs --test
+
+      - name: Sanity checks
+        env:
+          LIVE_STATUS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ext/status.json
+        run: node tools/sanity-check.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+      - name: Alert if the calc engine may lag a new regulation
+        run: node tools/alert-outdated.mjs

@@ -1,0 +1,74 @@
+/* Champions Calc extensions. Loaded after upstream's stylesheets. */
+
+/* ---- Header ---- */
+header.ext-header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    height: auto;
+    margin: 0 0 16px 0;
+    padding: 10px 24px;
+    text-align: left;
+    background: #1f2a44;
+    color: #fff;
+    font-family: Verdana, Helvetica, sans-serif;
+}
+.ext-brand, .ext-brand:visited {
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    text-decoration: none;
+}
+.ext-nav {
+    display: flex;
+    gap: 4px;
+}
+.ext-nav a, .ext-nav a:visited {
+    color: #c9d3ea;
+    padding: 6px 12px;
+    border-radius: 4px;
+    text-decoration: none;
+    font-size: 14px;
+}
+.ext-nav a:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+.ext-nav a.ext-nav-active {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+.ext-status {
+    margin-left: auto;
+    font-size: 12px;
+    color: #c9d3ea;
+    white-space: nowrap;
+}
+.ext-status .ext-reg {
+    display: inline-block;
+    margin-right: 8px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #3b5bdb;
+    color: #fff;
+    font-weight: bold;
+}
+
+/* ---- Outdated-engine warning ---- */
+.ext-banner {
+    margin: -8px 24px 16px;
+    padding: 10px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+.ext-banner-warn {
+    background: #fff3bf;
+    border: 1px solid #f0c000;
+    color: #5c4400;
+}
+
+/* ---- Upstream UI we hide: other generations/modes live on the original Smogon calc ---- */
+.modeSelection {
+    display: none !important;
+}
