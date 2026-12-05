@@ -203,6 +203,32 @@ tr.tb-invalid th, tr.tb-invalid td { color: var(--tb-invalid); font-weight: bold
 .tb-usage-pick:hover { background: var(--tb-hover); }
 .tb-usage-pick span:nth-child(2) { flex: 1; }
 
+/* ---- searchable dropdown (combobox.js): always directly below its input ---- */
+.tb-combo { position: relative; display: block; }
+.tb-combo::after {
+    content: '▾'; position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+    color: var(--tb-muted); pointer-events: none; font-size: 11px;
+}
+.tb-combo .tb-input { padding-right: 24px; }
+.tb-combo-list {
+    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 30;
+    max-height: 280px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+    background: var(--tb-panel); border: 1px solid var(--tb-border); border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.tb-combo-list[hidden] { display: none; }
+.tb-combo-option {
+    display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; cursor: pointer;
+}
+.tb-combo-option > span:first-child { flex: 0 0 auto; }
+.tb-combo-hint {
+    flex: 1 1 auto; min-width: 0; text-align: right; font-size: 11px; color: var(--tb-muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tb-combo-active { background: var(--tb-accent); color: var(--tb-accent-text); }
+.tb-combo-active .tb-combo-hint { color: inherit; opacity: 0.85; }
+.tb-combo-empty { padding: 5px 10px; color: var(--tb-muted); }
+
 /* ---- misc ---- */
 .tb-empty { padding: 40px 20px; text-align: center; }
 .tb-empty .tb-row { justify-content: center; }

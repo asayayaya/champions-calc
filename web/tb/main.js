@@ -6,7 +6,8 @@ import {
   FORMAT_LABEL, MAX_STAT_SP, MAX_TOTAL_SP, STATS, STAT_LABEL, battleForme, calcStat, canonical,
   dex, loadData, natureLabel, resolveSpecies, spriteUrls, usage, usageFor, usageList,
 } from './data.js';
-import {setIssues, teamHasProblems, teamIssues} from './legality.js';
+import {combobox} from './combobox.js';
+import {allowedAbilities, megaForme, setIssues, teamHasProblems, teamIssues} from './legality.js';
 import {
   backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
 } from './store.js';
@@ -104,8 +105,9 @@ function formatPct(pct) {
   return `${pct >= 10 ? Math.round(pct) : Math.round(pct * 10) / 10}%`;
 }
 
-function datalist(id, values) {
-  return h('datalist', {id}, values.map(v => h('option', {value: v})));
+function moveHint(move) {
+  if (!move) return '';
+  return `${move.type} · ${move.category}${move.bp ? ` · ${move.bp} BP` : ''}${move.acc ? ` · ${move.acc}%` : ''}`;
 }
 
 // ---------------------------------------------------------------- layout
@@ -116,8 +118,7 @@ function renderShell() {
   els.main = h('section', {class: 'tb-col tb-main'});
   els.usage = h('aside', {class: 'tb-col tb-usage'});
   els.toast = h('div', {class: 'tb-toast', role: 'status', hidden: true});
-  els.lists = h('div', {hidden: true});
-  root.append(h('div', {class: 'tb-layout'}, els.teams, els.main, els.usage), els.toast, els.lists);
+  root.append(h('div', {class: 'tb-layout'}, els.teams, els.main, els.usage), els.toast);
 }
 
 function renderAll() {
@@ -322,41 +323,43 @@ function renderEditor() {
     box.append(h('p', {class: 'tb-muted'}, 'Click a slot to edit it, or use the usage list on the right to add a Pokémon with one click.'));
     return;
   }
-  let set = t.slots[state.slot];
-  const legalSpecies = Object.entries(dex.species).filter(([, s]) => s.formats.includes(t.format)).map(([n]) => n);
-  els.lists.textContent = '';
-  els.lists.append(datalist('tb-species-list', legalSpecies));
-
-  const speciesInput = h('input', {
-    class: 'tb-input tb-species', list: 'tb-species-list', value: set ? set.species : '',
-    placeholder: 'Type a Pokémon…', 'aria-label': 'Pokémon', autocomplete: 'off',
-    onchange: e => setSpecies(e.target.value),
-  });
+  const set = t.slots[state.slot];
+  const speciesOptions = Object.entries(dex.species)
+    .filter(([, s]) => s.formats.includes(t.format))
+    .map(([name, s]) => ({value: name, hint: s.types.join(' / ')}))
+    .sort((a, b) => a.value.localeCompare(b.value));
+  const speciesInput = combobox(h('input', {
+    class: 'tb-input tb-species', value: set ? set.species : '', placeholder: 'Type a Pokémon…', 'aria-label': 'Pokémon',
+  }), () => speciesOptions, setSpecies);
 
   if (!set) {
     box.append(h('h3', null, `Slot ${state.slot + 1}`),
-      h('label', {class: 'tb-field'}, h('span', null, 'Pokémon'), speciesInput));
-    setTimeout(() => speciesInput.focus(), 0);
+      h('div', {class: 'tb-field'}, h('span', null, 'Pokémon'), speciesInput));
+    setTimeout(() => speciesInput.querySelector('input').focus(), 0);
     return;
   }
 
   const info = dex.species[set.species];
-  const items = Object.entries(dex.items)
+  const itemOptions = Object.entries(dex.items)
     .filter(([, it]) => it.formats.includes(t.format) && (!it.megaStone || dex.formes[it.megaStone]?.base === set.species))
-    .map(([n]) => n);
-  els.lists.append(
-    datalist('tb-item-list', items),
-    datalist('tb-move-list', info ? info.moves : Object.keys(dex.moves)));
+    .map(([name, it]) => ({value: name, hint: it.desc}))
+    .sort((a, b) => a.value.localeCompare(b.value));
+  const moveOptions = (info ? info.moves : Object.keys(dex.moves))
+    .map(name => ({value: name, hint: moveHint(dex.moves[name])}))
+    .sort((a, b) => a.value.localeCompare(b.value));
 
   const update = () => { save(); refresh(); };
-  const field = (label, control, key) => h('label', {class: 'tb-field', 'data-field': key}, h('span', null, label), control);
+  // <div>, not <label>: a label would re-focus its input when a dropdown option inside it is clicked.
+  const field = (label, control, key) => h('div', {class: 'tb-field', 'data-field': key}, h('span', null, label), control);
 
-  const abilities = info ? [...info.abilities] : [];
+  const forme = megaForme(set);
+  const abilities = [...allowedAbilities(set)];
   if (set.ability && !abilities.includes(set.ability)) abilities.push(set.ability);
   const abilitySelect = h('select', {
-    class: 'tb-input', onchange: e => { set.ability = e.target.value; update(); },
+    class: 'tb-input', 'aria-label': 'Ability', onchange: e => { set.ability = e.target.value; update(); },
   }, abilities.map(a => {
-    const o = h('option', {value: a, title: dex.abilities[a]?.desc || ''}, a);
+    const label = forme && a === forme.ability && !info.abilities.includes(a) ? `${a} (Mega)` : a;
+    const o = h('option', {value: a, title: dex.abilities[a]?.desc || ''}, label);
     o.selected = a === set.ability;
     return o;
   }));
@@ -397,12 +400,29 @@ function renderEditor() {
       },
     }, p.label)));
 
-  const moveInputs = set.moves.map((move, i) => h('div', {class: 'tb-move', 'data-field': `move${i}`},
-    h('input', {
-      class: 'tb-input', list: 'tb-move-list', value: move, placeholder: `Move ${i + 1}`, autocomplete: 'off',
-      onchange: e => { set.moves[i] = canonical('moves', e.target.value) || e.target.value.trim(); e.target.value = set.moves[i]; update(); },
-    }),
-    h('span', {class: 'tb-move-info tb-small tb-muted'})));
+  const moveInputs = set.moves.map((move, i) => {
+    const input = h('input', {class: 'tb-input', value: move, placeholder: `Move ${i + 1}`, 'aria-label': `Move ${i + 1}`});
+    return h('div', {class: 'tb-move', 'data-field': `move${i}`},
+      combobox(input, () => moveOptions, value => {
+        set.moves[i] = value.trim() ? canonical('moves', value) || value.trim() : '';
+        input.value = set.moves[i];
+        update();
+      }),
+      h('span', {class: 'tb-move-info tb-small tb-muted'}));
+  });
+
+  const itemInput = h('input', {class: 'tb-input', value: set.item, placeholder: 'No item', 'aria-label': 'Item'});
+  const item = combobox(itemInput, () => itemOptions, value => {
+    const oldForme = megaForme(set);
+    set.item = value.trim() ? canonical('items', value) || value.trim() : '';
+    // Took the Mega Stone off (or swapped it): the old Mega's ability no longer applies.
+    if (oldForme && set.ability === oldForme.ability && !allowedAbilities(set).includes(set.ability)) {
+      set.ability = info ? info.abilities[0] : set.ability;
+    }
+    save();
+    renderEditor();
+    refreshOthers();
+  });
 
   box.append(
     h('div', {class: 'tb-editor-head'},
@@ -417,10 +437,7 @@ function renderEditor() {
         h('div', {class: 'tb-types tb-small'}))),
     h('div', {class: 'tb-editor-grid'},
       h('div', null,
-        field('Item', h('input', {
-          class: 'tb-input', list: 'tb-item-list', value: set.item, placeholder: 'No item', autocomplete: 'off',
-          onchange: e => { set.item = e.target.value.trim() ? canonical('items', e.target.value) || e.target.value.trim() : ''; e.target.value = set.item; save(); renderEditor(); refreshOthers(); },
-        }), 'item'),
+        field('Item', item, 'item'),
         field('Ability', abilitySelect, 'ability'),
         field('Nature', natureSelect, 'nature'),
         h('div', {class: 'tb-field', 'data-field': 'moves'}, h('span', null, 'Moves'), moveInputs)),
@@ -465,8 +482,7 @@ function refreshEditor() {
   }
   box.querySelectorAll('.tb-move').forEach((row, i) => {
     const move = dex.moves[set.moves[i]];
-    row.querySelector('.tb-move-info').textContent = move ?
-      `${move.type} · ${move.category}${move.bp ? ` · ${move.bp} BP` : ''}${move.acc ? ` · ${move.acc}%` : ''}` : '';
+    row.querySelector('.tb-move-info').textContent = moveHint(move);
     row.title = move ? move.desc : '';
   });
 
@@ -505,8 +521,12 @@ function setSpecies(text) {
   }
   const set = existing && existing.species === resolved.species ? existing : emptySet(resolved.species);
   const info = dex.species[resolved.species];
-  if (!set.ability || !info.abilities.includes(set.ability)) set.ability = info.abilities[0];
-  if (resolved.forme) set.item = dex.formes[resolved.forme].item;
+  // Typed a Mega forme: hold its Mega Stone and use the Mega's ability.
+  if (resolved.forme) {
+    set.item = dex.formes[resolved.forme].item;
+    set.ability = dex.formes[resolved.forme].ability;
+  }
+  if (!set.ability || !allowedAbilities(set).includes(set.ability)) set.ability = info.abilities[0];
   t.slots[state.slot] = set;
   save();
   renderMain();
@@ -524,14 +544,6 @@ function removeSlot() {
 
 // ---------------------------------------------------------------- usage panel
 
-/** The ability a team (base) species should have when applying a Mega forme's usage set. */
-function baseAbility(species, format, fallback) {
-  const info = dex.species[species];
-  const base = usageFor(species, format).find(e => e.name === species);
-  if (base && info.abilities.includes(base.set.ability)) return base.set.ability;
-  return info.abilities.includes(fallback) ? fallback : info.abilities[0];
-}
-
 function applyUsage(entry, slotIndex) {
   const t = team();
   const previous = t.slots[slotIndex] ? structuredClone(t.slots[slotIndex]) : null;
@@ -540,7 +552,8 @@ function applyUsage(entry, slotIndex) {
   const set = emptySet(species);
   if (previous && previous.species === species) set.nickname = previous.nickname;
   set.item = entry.set.item || '';
-  set.ability = forme ? baseAbility(species, t.format, previous?.ability) : entry.set.ability;
+  // For a Mega forme this is the Mega's ability, which is legal while holding the Mega Stone.
+  set.ability = entry.set.ability;
   set.moves = [...entry.set.moves, '', '', '', ''].slice(0, 4);
   let keptSps = false;
   if (entry.set.sps) {
