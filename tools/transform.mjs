@@ -21,6 +21,14 @@ export const MODULES = ['calc-teams.js'];
 const PAGES = [
   {href: './index.html', label: 'Calculator'},
   {href: './teambuilder.html', label: 'Team Builder'},
+  {href: './speed.html', label: 'Speed Tiers'},
+  {href: './matchups.html', label: 'Matchups'},
+];
+
+// Our tool pages (pages/tool.html): title, ES module, and whether they run the damage engine.
+export const TOOL_PAGES = [
+  {file: 'speed.html', title: 'Speed Tiers', module: 'pages/speed.js', engine: false},
+  {file: 'matchups.html', title: 'Matchups', module: 'pages/matchups.js', engine: true},
 ];
 
 function header(active) {
@@ -95,6 +103,37 @@ function teamBuilderPage(status, site) {
     ].join('\n'));
 }
 
+// The damage engine's script tags (and the tiny CommonJS shim before them) from upstream's page, so tool
+// pages run exactly the engine the calc runs.
+function engineScripts(html) {
+  const shim = html.match(/<script type="text\/javascript">\s*this\.__createBinding[\s\S]*?<\/script>/);
+  const tags = html.match(/<script type="text\/javascript" src="\.\/calc\/[^"]+"><\/script>/g);
+  if (!shim || !tags || !tags.some(t => t.includes('/calc/index.js'))) {
+    throw new Error('transform: could not find the calc engine scripts in champions.html (upstream changed?)');
+  }
+  return [shim[0], ...tags].join('\n');
+}
+
+function toolPage(page, status, site, engine) {
+  const tag = file => `./ext/${file}?${hashOf(path.join(site, 'ext', file))}`;
+  const template = fs.readFileSync(path.join(ROOT, 'pages', 'tool.html'), 'utf8');
+  return template
+    .replace('{{TITLE}}', page.title)
+    .replace('{{STYLES}}', [
+      `<link type="text/css" rel="stylesheet" href="${tag('ext.css')}" />`,
+      `<link type="text/css" rel="stylesheet" href="${tag('tb/tb.css')}" />`,
+      `<link type="text/css" rel="stylesheet" href="${tag('pages/pages.css')}" />`,
+      THEME_SCRIPT,
+    ].join('\n    '))
+    .replace('{{HEADER}}', header('./' + page.file))
+    .replace('{{ENGINE}}', page.engine ? engine : '')
+    .replace('{{SCRIPTS}}', [
+      statusScript(status),
+      `<script type="text/javascript" src="${tag('ext.js')}"></script>`,
+      `<script type="module" src="${tag(page.module)}"></script>`,
+    ].join('\n'));
+}
+
 export function transformSite(site, status) {
   fs.cpSync(WEB, path.join(site, 'ext'), {recursive: true});
   const {usage, dexGeneratedAt} = writeSiteData(site);
@@ -110,6 +149,10 @@ export function transformSite(site, status) {
   fs.writeFileSync(path.join(site, 'index.html'), page);
   fs.writeFileSync(path.join(site, 'champions.html'), page);
   fs.writeFileSync(path.join(site, 'teambuilder.html'), teamBuilderPage(status, site));
+  const engine = engineScripts(champions);
+  for (const toolPageInfo of TOOL_PAGES) {
+    fs.writeFileSync(path.join(site, toolPageInfo.file), toolPage(toolPageInfo, status, site, engine));
+  }
 
   for (const file of DROP_FILES) fs.rmSync(path.join(site, file), {force: true});
   console.log('Applied Champions Calc extensions to', path.relative(ROOT, site));

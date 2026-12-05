@@ -485,10 +485,37 @@ function mountStrips() {
   }
 }
 
+// The Matchups page's "open in the calc": a team slot as Pokémon 1, a Usage Composite set as Pokémon 2.
+const HANDOFF_KEY = 'ext.calc.handoff';
+
+function takeHandoff() {
+  let data = null;
+  try {
+    data = JSON.parse(localStorage.getItem(HANDOFF_KEY));
+  } catch (e) { /* ignore */ }
+  localStorage.removeItem(HANDOFF_KEY);
+  if (!data) return;
+  if (data.format && data.format !== Ext.getFormat()) Ext.setFormat(data.format);
+  const team = store.teams.find(t => t.id === data.teamId);
+  if (team && team.slots[data.slot]) {
+    localStorage.setItem(teamKey(team.format), team.id);
+    loadIntoPanel('p1', 'team', team, data.slot);
+  }
+  const setName = `${Ext.getFormat() === 'Singles' ? 'BSS' : 'VGC'} Usage Composite`;
+  if (data.opponent && SETDEX_CHAMPIONS[data.opponent] && SETDEX_CHAMPIONS[data.opponent][setName]) {
+    const id = `${data.opponent} (${setName})`;
+    $('#p2 input.set-selector').select2('data', {id, text: id, pokemon: data.opponent, set: setName}, true);
+    loaded.p2 = null;
+  }
+  renderStrips();
+}
+
 loadData().then(() => {
   registerAll();
   mountStrips();
   renderStrips();
+  // After upstream's own ready handler has loaded its default sets.
+  $(() => setTimeout(takeHandoff, 0));
   Ext.onFormatChange(renderStrips);
   // Edits made in the Team Builder (another tab) show up here right away.
   window.addEventListener('storage', event => {

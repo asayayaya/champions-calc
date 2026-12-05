@@ -64,6 +64,39 @@
 		$limit.text(' / ' + MAX_TOTAL + (over > 0 ? ' (' + over + ' over)' : over < 0 ? ' (' + -over + ' left)' : ''));
 	}
 
+	// Custom presets are stored with the team builder's stat names (hp/atk/def/spa/spd/spe).
+	var MODERN = {hp: 'hp', at: 'atk', df: 'def', sa: 'spa', sd: 'spd', sp: 'spe'};
+
+	function toLegacy(sps) {
+		var out = {};
+		STATS.forEach(function (stat) { out[stat] = sps[MODERN[stat]] || 0; });
+		return out;
+	}
+
+	function currentSps($poke) {
+		var sps = {};
+		STATS.forEach(function (stat) { sps[MODERN[stat]] = ~~spInput($poke, stat).val(); });
+		return sps;
+	}
+
+	function renderCustom($poke, $slot) {
+		$slot.empty();
+		Ext.customPresets.list().forEach(function (custom) {
+			var preset = {label: custom.name, sps: toLegacy(custom.sps)};
+			var $item = $('<span class="ext-sp-custom"></span>');
+			$('<button type="button" class="ext-sp-preset"></button>')
+				.text(custom.name)
+				.attr('title', describe(preset) + '. Your preset.')
+				.on('click', function () { applyPreset($poke, preset); })
+				.appendTo($item);
+			$('<button type="button" class="ext-sp-delete" aria-label="Delete preset">×</button>')
+				.attr('title', 'Delete "' + custom.name + '"')
+				.on('click', function () { Ext.customPresets.remove(custom.name); })
+				.appendTo($item);
+			$slot.append($item);
+		});
+	}
+
 	function addPresetBar($poke) {
 		var $bar = $('<div class="ext-sp-presets"><span class="ext-sp-presets-label">SP presets</span></div>');
 		PRESETS.forEach(function (preset) {
@@ -73,6 +106,13 @@
 				.on('click', function () { applyPreset($poke, preset); });
 			$bar.append($button);
 		});
+		var $custom = $('<span class="ext-sp-custom-list"></span>').appendTo($bar);
+		$('<button type="button" class="ext-sp-preset ext-sp-save">+ Save</button>')
+			.attr('title', 'Save this Pokémon’s current SPs as your own preset (shared with the Team Builder)')
+			.on('click', function () { Ext.customPresets.saveFromPrompt(currentSps($poke)); })
+			.appendTo($bar);
+		renderCustom($poke, $custom);
+		Ext.customPresets.onChange(function () { renderCustom($poke, $custom); });
 		$poke.find('.totalsps').closest('.info-group').append($bar);
 	}
 

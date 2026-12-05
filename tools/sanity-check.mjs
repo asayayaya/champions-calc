@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {SITE, UPSTREAM, readJson} from './lib.mjs';
-import {MODULES, SCRIPTS} from './transform.mjs';
+import {MODULES, SCRIPTS, TOOL_PAGES} from './transform.mjs';
 
 const failures = [];
 function check(ok, message) {
@@ -24,6 +24,14 @@ check(index.includes('window.EXT_STATUS = {'), 'index.html embeds the build stat
 check(!index.includes('googletagmanager'), 'index.html has no analytics tag');
 check(index.includes('calc/mechanics/champions.js'), 'index.html loads the Champions mechanics');
 check(fs.existsSync(path.join(SITE, 'js', 'data', 'sets', 'champions.js')), 'Champions sets file exists');
+
+// --- Tool pages (Speed Tiers, Matchups)
+for (const page of TOOL_PAGES) {
+  const file = path.join(SITE, page.file);
+  const html = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  check(html.includes(`./ext/${page.module}?`), `${page.file} loads ext/${page.module}`);
+  if (page.engine) check(html.includes('./calc/index.js?') && html.includes('__createBinding'), `${page.file} loads the calc engine`);
+}
 
 // --- The engine: Champions is generation 0, stat points are passed as `evs`
 const require = createRequire(import.meta.url);

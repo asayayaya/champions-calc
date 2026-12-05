@@ -98,6 +98,65 @@
 		}
 	}
 
+	// ---- Custom SP presets, shared by the calc and the team builder ----
+	// [{name, sps: {hp, atk, def, spa, spd, spe}}], in the order they were saved.
+	var PRESETS_KEY = 'ext.sppresets.v1';
+	var PRESET_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+	var PRESET_LABELS = {hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe'};
+	var presetListeners = [];
+
+	function readPresets() {
+		try {
+			var list = JSON.parse(localStorage.getItem(PRESETS_KEY));
+			if (Array.isArray(list)) return list.filter(function (p) { return p && p.name && p.sps; });
+		} catch (e) { /* none saved */ }
+		return [];
+	}
+	function writePresets(list) {
+		localStorage.setItem(PRESETS_KEY, JSON.stringify(list));
+		presetListeners.forEach(function (fn) { fn(); });
+	}
+	window.addEventListener('storage', function (event) {
+		if (event.key === PRESETS_KEY) presetListeners.forEach(function (fn) { fn(); });
+	});
+
+	Ext.customPresets = {
+		list: readPresets,
+		/** "32 HP / 20 Def / 14 SpD" */
+		describe: function (sps) {
+			var parts = PRESET_STATS.filter(function (s) { return sps[s]; }).map(function (s) {
+				return sps[s] + ' ' + PRESET_LABELS[s];
+			});
+			return parts.length ? parts.join(' / ') : 'No SPs';
+		},
+		/** Asks for a name and saves the spread; returns false (after telling the user) if it can't be saved. */
+		saveFromPrompt: function (sps) {
+			var clean = {};
+			var total = 0;
+			for (var i = 0; i < PRESET_STATS.length; i++) {
+				var stat = PRESET_STATS[i];
+				var value = Math.max(0, ~~sps[stat]);
+				if (value > 32) { alert('Each stat can have at most 32 SPs.'); return false; }
+				clean[stat] = value;
+				total += value;
+			}
+			if (!total) { alert('Put some SPs in first, then save them as a preset.'); return false; }
+			if (total > 66) { alert('This spread uses ' + total + ' SPs; the limit is 66.'); return false; }
+			var name = prompt('Name this SP preset (' + Ext.customPresets.describe(clean) + '):', '');
+			if (name === null) return false;
+			name = name.trim().slice(0, 24) || Ext.customPresets.describe(clean);
+			var list = readPresets().filter(function (p) { return p.name !== name; });
+			list.push({name: name, sps: clean});
+			writePresets(list);
+			return true;
+		},
+		remove: function (name) {
+			if (!confirm('Delete the SP preset "' + name + '"?')) return;
+			writePresets(readPresets().filter(function (p) { return p.name !== name; }));
+		},
+		onChange: function (fn) { presetListeners.push(fn); }
+	};
+
 	// ---- Theme: follow the calc's own dark-theme setting (the menu at the bottom of the calc) ----
 	function syncTheme() {
 		var sheet = document.getElementById('dark-theme-styles');

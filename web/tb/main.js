@@ -4,9 +4,10 @@
 
 import {
   FORMAT_LABEL, MAX_STAT_SP, MAX_TOTAL_SP, STATS, STAT_LABEL, battleForme, calcStat, canonical,
-  dex, loadData, natureLabel, realFor, realInfo, resolveSpecies, spriteUrls, usage, usageFor, usageList,
+  dex, loadData, natureLabel, realFor, realInfo, resolveSpecies, usage, usageFor, usageList,
 } from './data.js';
 import {combobox} from './combobox.js';
+import {applyTheme, h, sprite} from './dom.js';
 import {allowedAbilities, megaForme, setIssues, teamHasProblems, teamIssues} from './legality.js';
 import {
   backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
@@ -29,22 +30,6 @@ const root = document.getElementById('tb');
 const els = {};
 
 // ---------------------------------------------------------------- helpers
-
-function h(tag, props, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props || {})) {
-    if (value == null || value === false) continue;
-    if (key === 'class') el.className = value;
-    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else if (key === 'value') el.value = value;
-    else el.setAttribute(key, value === true ? '' : value);
-  }
-  for (const child of children.flat(Infinity)) {
-    if (child == null || child === false) continue;
-    el.append(child instanceof Node ? child : String(child));
-  }
-  return el;
-}
 
 function team() {
   return state.store.teams.find(t => t.id === state.teamId) || null;
@@ -80,16 +65,6 @@ function toast(message, action) {
 
 function hideToast() {
   els.toast.hidden = true;
-}
-
-function sprite(name, size = 'md') {
-  const urls = spriteUrls(name);
-  const img = h('img', {class: `tb-sprite tb-sprite-${size}`, src: urls.shift(), alt: '', loading: 'lazy'});
-  img.addEventListener('error', () => {
-    if (urls.length) img.src = urls.shift();
-    else img.style.visibility = 'hidden';
-  });
-  return img;
 }
 
 function regLabel(format) {
@@ -392,13 +367,17 @@ function renderEditor() {
     h('span', {class: 'tb-muted tb-small'}, 'SP presets'),
     SP_PRESETS.map(p => h('button', {
       class: 'tb-btn tb-btn-small',
-      onclick: () => {
-        for (const stat of STATS) set.sps[stat] = p.sps[stat] || 0;
-        save();
-        renderEditor();
-        refreshOthers();
-      },
-    }, p.label)));
+      onclick: () => applySps(set, p.sps),
+    }, p.label)),
+    // Your own presets (shared with the calc), then "+ Save".
+    window.Ext.customPresets.list().map(p => h('span', {class: 'tb-custom-preset'},
+      h('button', {class: 'tb-btn tb-btn-small', title: `${window.Ext.customPresets.describe(p.sps)}. Your preset.`,
+        onclick: () => applySps(set, p.sps)}, p.name),
+      h('button', {class: 'tb-btn tb-btn-small tb-custom-delete', title: `Delete "${p.name}"`, 'aria-label': 'Delete preset',
+        onclick: () => window.Ext.customPresets.remove(p.name)}, '×'))),
+    h('button', {class: 'tb-btn tb-btn-small tb-preset-save',
+      title: 'Save these SPs as your own preset (shared with the calc)',
+      onclick: () => window.Ext.customPresets.saveFromPrompt(set.sps)}, '+ Save'));
 
   const moveInputs = set.moves.map((move, i) => {
     const input = h('input', {class: 'tb-input', value: move, placeholder: `Move ${i + 1}`, 'aria-label': `Move ${i + 1}`});
@@ -451,6 +430,13 @@ function renderEditor() {
 }
 
 /** Updates the parts of the editor that depend on values (stats, totals, warnings) without rebuilding it. */
+function applySps(set, sps) {
+  for (const stat of STATS) set.sps[stat] = sps[stat] || 0;
+  save();
+  renderEditor();
+  refreshOthers();
+}
+
 function refreshEditor() {
   const t = team();
   const set = currentSet();
@@ -544,11 +530,42 @@ function removeSlot() {
 
 // ---------------------------------------------------------------- usage panel
 
+// Which parts of a usage set "Apply" writes into a slot that already holds that Pokémon.
+const APPLY_PARTS_KEY = 'ext.tb.applyParts';
+const APPLY_PARTS = [
+  {key: 'item', label: 'Item'},
+  {key: 'ability', label: 'Ability'},
+  {key: 'moves', label: 'Moves'},
+  {key: 'spread', label: 'Nature + SPs'},
+];
+
+function applyParts() {
+  const all = {item: true, ability: true, moves: true, spread: true};
+  try {
+    return {...all, ...JSON.parse(localStorage.getItem(APPLY_PARTS_KEY))};
+  } catch (e) {
+    return all;
+  }
+}
+
+function applyPartsBar() {
+  const parts = applyParts();
+  return h('div', {class: 'tb-apply-parts', title: 'Apply only overwrites the checked parts of your set. A new Pokémon always gets the whole set.'},
+    h('span', {class: 'tb-small tb-muted'}, 'Apply:'),
+    APPLY_PARTS.map(p => h('label', {class: 'tb-small'},
+      h('input', {type: 'checkbox', checked: parts[p.key], onchange: e => {
+        localStorage.setItem(APPLY_PARTS_KEY, JSON.stringify({...applyParts(), [p.key]: e.target.checked}));
+      }}), p.label)));
+}
+
 function applyUsage(entry, slotIndex) {
   const t = team();
   const previous = t.slots[slotIndex] ? structuredClone(t.slots[slotIndex]) : null;
   const forme = dex.formes[entry.name];
   const species = forme ? forme.base : entry.name;
+  const parts = applyParts();
+  const partial = previous && previous.species === species && !Object.values(parts).every(Boolean);
+  if (partial) return applyPartial(entry, slotIndex, previous, parts);
   const set = emptySet(species);
   if (previous && previous.species === species) set.nickname = previous.nickname;
   set.item = entry.set.item || '';
@@ -571,6 +588,40 @@ function applyUsage(entry, slotIndex) {
   renderAll();
   const note = entry.set.sps ? '' : keptSps ? ' No SP data, so your SPs were kept.' : ' No SP data for this Pokémon yet.';
   toast(`Applied ${entry.name} usage set to slot ${slotIndex + 1}.${note}`, {label: 'Undo', run: undo});
+}
+
+/** Overwrites only the checked parts of a slot that already holds this Pokémon. */
+function applyPartial(entry, slotIndex, previous, parts) {
+  const t = team();
+  const set = structuredClone(previous);
+  const done = [];
+  if (parts.item) { set.item = entry.set.item || ''; done.push('item'); }
+  if (parts.ability) { set.ability = entry.set.ability || set.ability; done.push('ability'); }
+  if (parts.moves) { set.moves = [...entry.set.moves, '', '', '', ''].slice(0, 4); done.push('moves'); }
+  let noSps = false;
+  if (parts.spread) {
+    if (entry.set.sps) {
+      set.nature = entry.set.nature;
+      set.sps = {...entry.set.sps};
+      done.push('nature + SPs');
+    } else {
+      noSps = true;
+    }
+  }
+  // A Mega ability without its Mega Stone (or the other way round) isn't legal: keep a legal one.
+  const allowed = allowedAbilities(set);
+  if (!allowed.includes(set.ability)) set.ability = allowed.includes(previous.ability) ? previous.ability : allowed[0] || '';
+  if (!done.length) {
+    toast(noSps ? 'No SP data for this set, so nothing changed.' : 'Nothing is checked under "Apply:", so nothing changed.');
+    return;
+  }
+  t.slots[slotIndex] = set;
+  state.slot = slotIndex;
+  state.undo = {teamId: t.id, slotIndex, previous};
+  save();
+  renderAll();
+  toast(`Applied ${done.join(', ')} from ${entry.name} to slot ${slotIndex + 1}.${noSps ? ' No SP data, so your SPs were kept.' : ''}`,
+    {label: 'Undo', run: undo});
 }
 
 function undo() {
@@ -599,7 +650,7 @@ function usageCard(entry, slotIndex, t) {
       h('span', {class: 'tb-muted tb-small'}, `${formatPct(entry.usage)} of teams`),
       h('button', {
         class: 'tb-btn tb-btn-primary tb-btn-small', onclick: () => applyUsage(entry, slotIndex),
-        title: 'Overwrite this slot with this set (you can Undo)',
+        title: 'Overwrite the parts checked under "Apply:" with this set (you can Undo)',
       }, 'Apply')),
     h('div', {class: 'tb-small tb-muted'},
       `Usage Composite · ${entry.source}`,
@@ -632,7 +683,7 @@ function realCard(entry, slotIndex) {
       h('span', {class: 'tb-muted tb-small'}, `${entry.teams} teams · ${formatPct(entry.share)} of its sheets`),
       h('button', {
         class: 'tb-btn tb-btn-primary tb-btn-small', onclick: () => applyUsage(entry, slotIndex),
-        title: 'Overwrite this slot with this set (you can Undo)',
+        title: 'Overwrite the parts checked under "Apply:" with this set (you can Undo)',
       }, 'Apply')),
     h('div', {class: 'tb-small tb-muted'},
       'Tournament set',
@@ -671,6 +722,7 @@ function renderUsage() {
   if (set && set.species) {
     const real = realFor(set.species, t.format);
     const info = realInfo(t.format);
+    if (real.length || usageFor(set.species, t.format).length) els.usage.append(applyPartsBar());
     if (real.length) {
       els.usage.append(h('h3', {class: 'tb-usage-section'}, 'Tournament sets'), realSourceNote(info));
       for (const entry of real) els.usage.append(realCard(entry, state.slot));
@@ -757,17 +809,12 @@ function openImport(mode) {
 
 // ---------------------------------------------------------------- start
 
-function applyTheme() {
-  const pref = localStorage.getItem('darkTheme');
-  const dark = pref === 'true' || (pref !== 'false' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('ext-dark', dark);
-}
-
 applyTheme();
 loadData().then(() => {
   if (!team()) state.teamId = null;
   renderShell();
   renderAll();
+  window.Ext.customPresets.onChange(() => { if (currentSet()) renderEditor(); });
 }).catch(err => {
   root.textContent = `Could not load team builder data: ${err.message}`;
 });

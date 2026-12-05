@@ -83,3 +83,22 @@ export function mergeBackup(store, text) {
   }
   return {added, updated};
 }
+
+// ---- "Your team" on the calc and tool pages: one remembered team per format ----
+
+const teamKey = format => `ext.calc.team.${format}`;
+
+export function teamsFor(store, format) {
+  return store.teams.filter(t => t.format === format);
+}
+
+/** The remembered team for a format, else that format's first team, else null. */
+export function teamFor(store, format) {
+  const teams = teamsFor(store, format);
+  const id = localStorage.getItem(teamKey(format));
+  return teams.find(t => t.id === id) || teams[0] || null;
+}
+
+export function rememberTeam(format, id) {
+  localStorage.setItem(teamKey(format), id);
+}

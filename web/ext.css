@@ -14,6 +14,7 @@ header.ext-header {
     font-family: var(--c-font, "Segoe UI", system-ui, sans-serif);
 }
 .ext-brand, .ext-brand:visited {
+    white-space: nowrap;
     color: #fff;
     font-size: 18px;
     font-weight: bold;
@@ -29,6 +30,7 @@ header.ext-header {
     border-radius: 4px;
     text-decoration: none;
     font-size: 14px;
+    white-space: nowrap;
 }
 .ext-nav a:hover {
     background: rgba(255, 255, 255, 0.1);
@@ -114,6 +116,32 @@ header.ext-header {
     border-color: #3b5bdb;
     color: #fff;
 }
+/* Your own presets: the name, then a small delete button joined to it. */
+.poke-info .ext-sp-presets .ext-sp-custom-list,
+.poke-info .ext-sp-presets .ext-sp-custom {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.poke-info .ext-sp-presets .ext-sp-custom { gap: 0; }
+.ext-sp-custom .ext-sp-preset {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-color: var(--c-accent, #3b5bdb);
+}
+.ext-sp-delete {
+    padding: 2px 5px;
+    border: 1px solid var(--c-accent, #3b5bdb);
+    border-left: 0;
+    border-radius: 0 4px 4px 0;
+    background: var(--c-btn, transparent);
+    color: var(--c-muted, inherit);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+.ext-sp-delete:hover { background: #e03131; border-color: #e03131; color: #fff; }
+.ext-sp-save { border-style: dashed; }
 .ext-sp-limit {
     opacity: 0.75;
     font-size: 11px;

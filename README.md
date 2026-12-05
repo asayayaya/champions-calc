@@ -12,8 +12,10 @@ This repo does **not** contain a copy of the Smogon calc. Every build fetches th
 extensions on top:
 
 - `tools/transform.mjs`: turns upstream's Champions page into our site (header, Champions-only, no analytics)
-  and builds the team builder page from `pages/teambuilder.html`.
-- `web/`: our own CSS/JS, served at `site/ext/`. `web/tb/` is the team builder (plain ES modules, no build step).
+  and builds the team builder page from `pages/teambuilder.html` and the tool pages (Speed Tiers, Matchups)
+  from `pages/tool.html`. Matchups gets the same engine script tags as the calc page.
+- `web/`: our own CSS/JS, served at `site/ext/`. `web/tb/` is the team builder and `web/pages/` the tool
+  pages (plain ES modules, no build step).
 - `state/regulation.json`: the current regulation and the day it was first seen on Pokémon Showdown.
 
 ## Data (`tools/data/`, `npm run data`)
