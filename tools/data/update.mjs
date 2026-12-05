@@ -1,0 +1,32 @@
+// Regenerates the data in ./data-cache from the network:
+//   dex.json    what is legal in the current regulation (from Pokémon Showdown)
+//   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats)
+// tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {ROOT} from '../lib.mjs';
+import {buildDex} from './legality.mjs';
+import {regulationInfo} from './regulation.mjs';
+import {loadShowdown} from './showdown.mjs';
+import {buildUsage} from './usage.mjs';
+
+export const DATA_CACHE = path.join(ROOT, 'data-cache');
+
+const offline = process.argv.includes('--offline');
+const info = regulationInfo();
+const showdown = loadShowdown({offline});
+console.log(`Showdown @ ${showdown.commit.slice(0, 7)} (${showdown.date}); Reg ${info.regulation}`);
+
+const {dex, rejected} = buildDex(showdown.sim, info.formats);
+if (rejected.length) console.log(`Not legal (${rejected.length}):`, rejected.slice(0, 20).join('; '));
+const generatedAt = new Date().toISOString();
+const meta = {generatedAt, regulation: info.regulation, showdown: {commit: showdown.commit, date: showdown.date}};
+
+const usage = await buildUsage(showdown.sim, dex, info);
+
+fs.mkdirSync(DATA_CACHE, {recursive: true});
+fs.writeFileSync(path.join(DATA_CACHE, 'dex.json'), JSON.stringify({...meta, ...dex}));
+fs.writeFileSync(path.join(DATA_CACHE, 'usage.json'), JSON.stringify({...meta, formats: usage}));
+console.log(`Wrote data-cache/: ${Object.keys(dex.species).length} species, ` +
+  Object.entries(usage).map(([f, u]) => `${f} ${Object.keys(u.pokemon).length} usage sets`).join(', '));

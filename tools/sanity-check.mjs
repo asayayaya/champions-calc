@@ -50,19 +50,44 @@ try {
   check(false, `sample calc threw: ${err.message}`);
 }
 
+// --- Our generated data: legality (Showdown) and Usage Composite sets (Pikalytics + Smogon)
+const dexData = readJson(path.join(SITE, 'ext', 'data', 'dex.json'));
+const usageData = readJson(path.join(SITE, 'ext', 'data', 'usage.json'));
+const usageCounts = {};
+for (const format of ['Doubles', 'Singles']) {
+  const legal = Object.values(dexData.species).filter(s => s.formats.includes(format)).length;
+  check(legal >= 150, `${format}: ${legal} legal species`);
+  const sets = Object.entries(usageData.formats[format]?.pokemon || {});
+  usageCounts[format] = sets.length;
+  check(sets.length >= 20, `${format}: ${sets.length} Usage Composite sets`);
+  const bad = sets.filter(([name, entry]) => {
+    const forme = dexData.formes[name];
+    const species = dexData.species[forme ? forme.base : name];
+    if (!species || !species.formats.includes(format)) return true;
+    if (!entry.set.moves.length || entry.set.moves.some(m => !species.moves.includes(m))) return true;
+    return entry.set.item && !dexData.items[entry.set.item];
+  }).map(([name]) => name);
+  check(!bad.length, `${format}: every usage set is legal${bad.length ? ` (not: ${bad.join(', ')})` : ''}`);
+}
+check(index.includes('./ext/data/usage-sets.js?'), 'calc page loads our usage sets');
+
 // --- Compare with the live site, if there is one: a sudden big drop means broken data upstream
 const statusFile = path.join(SITE, 'ext', 'status.json');
 const status = readJson(statusFile);
-status.counts = {species: speciesCount, moves: moveCount, items: itemCount};
+status.counts = {species: speciesCount, moves: moveCount, items: itemCount,
+  usageDoubles: usageCounts.Doubles, usageSingles: usageCounts.Singles};
 if (process.env.LIVE_STATUS_URL) {
   try {
     const res = await fetch(process.env.LIVE_STATUS_URL);
     if (res.ok) {
       const live = await res.json();
-      for (const key of ['species', 'moves', 'items']) {
+      // Usage set counts legitimately move more (e.g. at a regulation change), so allow a bigger drop.
+      const maxDrop = {species: 0.15, moves: 0.15, items: 0.15, usageDoubles: 0.5, usageSingles: 0.5};
+      for (const [key, drop] of Object.entries(maxDrop)) {
         const before = live.counts?.[key];
         if (before) {
-          check(status.counts[key] >= before * 0.85, `${key}: ${before} live -> ${status.counts[key]} now (max 15% drop)`);
+          check(status.counts[key] >= before * (1 - drop),
+            `${key}: ${before} live -> ${status.counts[key]} now (max ${drop * 100}% drop)`);
         }
       }
     } else {

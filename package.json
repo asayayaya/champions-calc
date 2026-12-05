@@ -8,6 +8,7 @@
     "build": "node tools/build.mjs",
     "build:quick": "node tools/build.mjs --offline --skip-install",
     "regulation": "node tools/regulation-check.mjs",
+    "data": "node tools/data/update.mjs",
     "check": "node tools/sanity-check.mjs",
     "serve": "node tools/serve.mjs"
   }

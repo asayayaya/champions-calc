@@ -31,6 +31,11 @@
   - 以 Pikalytics 每日數據為主，Smogon 月度統計做後備（1630 段，樣本不夠時用 1500）。
   - 新 regulation 在 Pikalytics 有數據，而且該寶可夢使用率至少 1%，才切換。
 - **Singles 只有合成 set**，因為沒有比賽隊伍表可用。
+- **實作時查到的限制（2026-12-05）：**
+  - Pikalytics 只有招式、道具、特性，沒有 SP 和 nature，所以 SP 和 nature 一律來自 Smogon。
+  - Pikalytics 只有 VGC 的使用率前 50 名，而且沒有 BSS Reg M-D，所以 BSS 目前完全靠 Smogon。
+  - Smogon 每月 1 號左右才發布上個月的數據，所以新 regulation 頭一個月沒有 SP 數據：沿用上一個 regulation 的分配，並標示 "SPs from Reg X ladder"；新加入的寶可夢則標 "no SP data"。
+  - Pikalytics 把 Mega 用戶併入原形態，所以拆開：持有某個 Mega Stone 至少 20% 的，各自成為一個 Mega set；不帶 Mega Stone 的也至少 20%，才保留原形態的 set。
 - **換 regulation 的空窗期：** 沿用上一個 regulation 在新規則下仍合法的 set，標示 "from Reg X"。
 - **合法清單：** 每天從 Showdown 的 Champions 數據生成。
 - 上游的 Smogon 分析 set、舊 regulation 的 set、上游自己的 usage set 全部隱藏，改用我們自己生成的數據。
@@ -52,6 +57,9 @@
 
 ## Team builder（Showdown 式版面）
 - **版面：** 左邊是隊伍列表，中間 6 格，右邊是 usage set 列表（每個寶可夢最多 3 個真實 set 加 1 個合成 set）。按 Apply 會覆蓋整格，可以 Undo。
+  - 如果該 set 沒有 SP 數據，Apply 時保留原本的 SP 和 nature。
+  - 空格時，右邊顯示當前格式的使用率排行，點一下就加入並套用合成 set。
+  - 隊伍列表顯示所有格式的隊伍，用 VGC 或 BSS 標籤區分。頂部切換只決定新建隊伍和匯入隊伍的預設格式。
 - **匯入：** pokepaste 網址（用 `/json` 端點；標題變隊名，notes 變備註）或 Showdown 格式文字。
 - **匯出：**
   - "Copy as text"

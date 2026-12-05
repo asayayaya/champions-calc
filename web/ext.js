@@ -38,6 +38,7 @@
 	// The field's own Singles/Doubles radio stays usable for one-off checks; the site-wide format
 	// only sets it when the page loads and whenever the site-wide format changes.
 	function applyFormatToField() {
+		if (!window.jQuery) return; // team builder page: no calc field
 		var id = Ext.getFormat() === 'Doubles' ? '#doubles-format' : '#singles-format';
 		$(id).prop('checked', true).change();
 	}
@@ -101,5 +102,5 @@
 	if (Ext.status) renderStatus(Ext.status);
 
 	// Upstream's own ready handler (registered earlier, so it runs first) resets the field to Singles.
-	$(document).ready(applyFormatToField);
+	if (window.jQuery) $(document).ready(applyFormatToField);
 })();

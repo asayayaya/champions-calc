@@ -1,0 +1,726 @@
+// Champions Calc team builder.
+//   left:   your teams          middle: the team, its 6 slots, the selected Pokémon's editor
+//   right:  usage for the selected Pokémon (Apply = overwrite the slot, with Undo)
+
+import {
+  FORMAT_LABEL, MAX_STAT_SP, MAX_TOTAL_SP, STATS, STAT_LABEL, battleForme, calcStat, canonical,
+  dex, loadData, natureLabel, resolveSpecies, spriteUrls, usage, usageFor, usageList,
+} from './data.js';
+import {setIssues, teamHasProblems, teamIssues} from './legality.js';
+import {
+  backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
+} from './store.js';
+import {exportSet, exportTeam, exportToPokepaste, fetchPokepaste, parseTeam, pokepasteId} from './text.js';
+
+const SELECTED_KEY = 'ext.tb.selected';
+const SP_PRESETS = [
+  {label: 'HP/Def', sps: {hp: 32, def: 32, spd: 2}},
+  {label: 'HP/SpD', sps: {hp: 32, spd: 32, def: 2}},
+  {label: 'Atk/Spe', sps: {atk: 32, spe: 32, hp: 2}},
+  {label: 'SpA/Spe', sps: {spa: 32, spe: 32, hp: 2}},
+  {label: 'HP/Atk', sps: {hp: 32, atk: 32, def: 2}},
+  {label: 'HP/SpA', sps: {hp: 32, spa: 32, spd: 2}},
+  {label: 'Reset', sps: {}},
+];
+
+const state = {store: loadStore(), teamId: localStorage.getItem(SELECTED_KEY), slot: null, undo: null};
+const root = document.getElementById('tb');
+const els = {};
+
+// ---------------------------------------------------------------- helpers
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (key === 'value') el.value = value;
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : String(child));
+  }
+  return el;
+}
+
+function team() {
+  return state.store.teams.find(t => t.id === state.teamId) || null;
+}
+
+function currentSet() {
+  const t = team();
+  return t && state.slot != null ? t.slots[state.slot] || null : null;
+}
+
+function save() {
+  const t = team();
+  if (t) touch(t);
+  saveStore(state.store);
+}
+
+function selectTeam(id) {
+  state.teamId = id;
+  state.slot = null;
+  if (id) localStorage.setItem(SELECTED_KEY, id);
+  else localStorage.removeItem(SELECTED_KEY);
+  renderAll();
+}
+
+function toast(message, action) {
+  els.toast.textContent = '';
+  els.toast.append(h('span', null, message));
+  if (action) els.toast.append(h('button', {class: 'tb-link', onclick: () => { hideToast(); action.run(); }}, action.label));
+  els.toast.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(hideToast, action ? 10000 : 4000);
+}
+
+function hideToast() {
+  els.toast.hidden = true;
+}
+
+function sprite(name, size = 'md') {
+  const urls = spriteUrls(name);
+  const img = h('img', {class: `tb-sprite tb-sprite-${size}`, src: urls.shift(), alt: '', loading: 'lazy'});
+  img.addEventListener('error', () => {
+    if (urls.length) img.src = urls.shift();
+    else img.style.visibility = 'hidden';
+  });
+  return img;
+}
+
+function regLabel(format) {
+  return `Reg ${dex.regulation} ${FORMAT_LABEL[format]}`;
+}
+
+function spSummary(sps) {
+  const parts = STATS.filter(s => sps[s]).map(s => `${sps[s]} ${STAT_LABEL[s]}`);
+  return parts.length ? parts.join(' / ') : 'No SPs';
+}
+
+function formatPct(pct) {
+  return `${pct >= 10 ? Math.round(pct) : Math.round(pct * 10) / 10}%`;
+}
+
+function datalist(id, values) {
+  return h('datalist', {id}, values.map(v => h('option', {value: v})));
+}
+
+// ---------------------------------------------------------------- layout
+
+function renderShell() {
+  root.textContent = '';
+  els.teams = h('aside', {class: 'tb-col tb-teams'});
+  els.main = h('section', {class: 'tb-col tb-main'});
+  els.usage = h('aside', {class: 'tb-col tb-usage'});
+  els.toast = h('div', {class: 'tb-toast', role: 'status', hidden: true});
+  els.lists = h('div', {hidden: true});
+  root.append(h('div', {class: 'tb-layout'}, els.teams, els.main, els.usage), els.toast, els.lists);
+}
+
+function renderAll() {
+  renderTeams();
+  renderMain();
+  renderUsage();
+}
+
+// ---------------------------------------------------------------- team list
+
+function renderTeams() {
+  const teams = [...state.store.teams].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  els.teams.textContent = '';
+  els.teams.append(
+    h('div', {class: 'tb-col-head'},
+      h('h2', null, 'Teams'),
+      h('button', {class: 'tb-btn tb-btn-primary', onclick: createTeam}, '+ New team')),
+    teams.length ? h('ul', {class: 'tb-team-list'}, teams.map(t => h('li', null,
+      h('button', {
+        class: 'tb-team-item' + (t.id === state.teamId ? ' tb-selected' : ''),
+        onclick: () => selectTeam(t.id),
+      },
+      h('span', {class: 'tb-team-name'},
+        h('span', {class: `tb-badge tb-badge-${t.format}`}, FORMAT_LABEL[t.format]),
+        ' ', t.name || 'Untitled team',
+        teamHasProblems(t) ? h('span', {class: 'tb-warn-dot', title: 'Has problems in the current regulation'}, '!') : null),
+      h('span', {class: 'tb-team-sprites'}, t.slots.map(s => sprite(battleForme(s), 'sm'))))
+    ))) : h('p', {class: 'tb-muted'}, 'No teams yet.'),
+    h('div', {class: 'tb-team-tools'},
+      h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'),
+      h('button', {class: 'tb-btn', onclick: backup}, 'Backup all teams'),
+      h('label', {class: 'tb-btn'}, 'Restore backup',
+        h('input', {type: 'file', accept: '.json,application/json', hidden: true, onchange: restore})))
+  );
+}
+
+function createTeam() {
+  const t = newTeam(window.Ext ? window.Ext.getFormat() : 'Doubles');
+  state.store.teams.push(t);
+  saveStore(state.store);
+  selectTeam(t.id);
+  els.main.querySelector('.tb-team-title')?.select();
+}
+
+function backup() {
+  downloadBackup(state.store);
+  saveStore(state.store);
+  renderMain();
+  toast('Backup downloaded. Keep the file somewhere safe.');
+}
+
+function restore(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  file.text().then(text => {
+    const {added, updated} = mergeBackup(state.store, text);
+    saveStore(state.store);
+    renderAll();
+    toast(`Restored: ${added} team(s) added, ${updated} updated.`);
+  }).catch(err => toast(`Could not restore: ${err.message}`));
+}
+
+// ---------------------------------------------------------------- middle column
+
+function renderMain() {
+  els.main.textContent = '';
+  if (backupDue(state.store)) {
+    const last = state.store.lastBackupAt;
+    const days = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null;
+    els.main.append(h('div', {class: 'tb-banner'},
+      `Your teams are stored only in this browser. Last backup: ${days == null ? 'never' : `${days} days ago`}. `,
+      h('button', {class: 'tb-link', onclick: backup}, 'Backup now')));
+  }
+  const t = team();
+  if (!t) {
+    els.main.append(h('div', {class: 'tb-empty'},
+      h('h2', null, state.store.teams.length ? 'Pick a team on the left' : 'Build your first team'),
+      h('p', null, 'Start from scratch, or import a team from PokePaste or Showdown text.'),
+      h('div', {class: 'tb-row'},
+        h('button', {class: 'tb-btn tb-btn-primary', onclick: createTeam}, '+ New team'),
+        h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'))));
+    return;
+  }
+  els.main.append(renderTeamHeader(t), renderTeamIssues(t), renderSlots(t));
+  els.editor = h('div', {class: 'tb-editor'});
+  els.main.append(els.editor);
+  renderEditor();
+}
+
+function renderTeamHeader(t) {
+  const field = (label, control) => h('label', {class: 'tb-field'}, h('span', null, label), control);
+  return h('div', {class: 'tb-team-head'},
+    h('div', {class: 'tb-row'},
+      h('input', {
+        class: 'tb-team-title', value: t.name, 'aria-label': 'Team name', maxlength: 80,
+        onchange: e => { t.name = e.target.value.trim() || 'Untitled team'; save(); renderTeams(); },
+      }),
+      h('select', {
+        class: 'tb-format', 'aria-label': 'Format', title: 'VGC = Doubles, BSS = Singles',
+        onchange: e => { t.format = e.target.value; save(); renderAll(); },
+      }, ['Doubles', 'Singles'].map(f => {
+        const o = h('option', {value: f}, `${FORMAT_LABEL[f]} (${f})`);
+        o.selected = f === t.format;
+        return o;
+      }))),
+    h('div', {class: 'tb-row tb-team-meta'},
+      field('Team ID', h('span', {class: 'tb-row tb-gap-sm'},
+        h('input', {
+          class: 'tb-input tb-teamid', value: t.teamId, placeholder: 'In-game Replica Team ID', maxlength: 40,
+          onchange: e => { t.teamId = e.target.value.trim(); save(); },
+        }),
+        h('button', {
+          class: 'tb-btn', title: 'Copy Team ID',
+          onclick: () => t.teamId ? copy(t.teamId, 'Team ID copied.') : toast('No Team ID to copy.'),
+        }, 'Copy'))),
+      h('div', {class: 'tb-row tb-gap-sm tb-actions'},
+        h('button', {class: 'tb-btn', onclick: () => copy(exportTeam(t), 'Team copied as Showdown text.')}, 'Copy as text'),
+        h('button', {class: 'tb-btn', onclick: () => pokepaste(t)}, 'Export to PokePaste'),
+        h('button', {class: 'tb-btn', onclick: () => openImport('replace')}, 'Replace from import'),
+        h('button', {class: 'tb-btn', onclick: () => duplicate(t)}, 'Duplicate'),
+        h('button', {class: 'tb-btn tb-btn-danger', onclick: () => remove(t)}, 'Delete'))),
+    h('details', {class: 'tb-notes', open: t.notes ? true : null},
+      h('summary', null, 'Notes'),
+      h('textarea', {
+        class: 'tb-input', rows: 3, placeholder: 'Anything you want to remember about this team',
+        onchange: e => { t.notes = e.target.value; save(); },
+      }, t.notes || ''))
+  );
+}
+
+function renderTeamIssues(t) {
+  const issues = teamIssues(t);
+  return h('div', {class: 'tb-team-issues'}, issues.map(i => h('div', {class: 'tb-issue'}, i)));
+}
+
+function copy(text, message) {
+  navigator.clipboard.writeText(text).then(() => toast(message), () => toast('Could not copy to the clipboard.'));
+}
+
+function pokepaste(t) {
+  if (!t.slots.length) return toast('This team has no Pokémon yet.');
+  const ok = confirm('This creates a paste on pokepast.es in a new tab. Anyone with its link can see the team. Continue?');
+  if (ok) exportToPokepaste(t);
+}
+
+function duplicate(t) {
+  const copyTeam = {...structuredClone(t), id: newTeam(t.format).id, name: `${t.name} (copy)`};
+  touch(copyTeam);
+  state.store.teams.push(copyTeam);
+  saveStore(state.store);
+  selectTeam(copyTeam.id);
+}
+
+function remove(t) {
+  if (!confirm(`Delete "${t.name}"? This can't be undone (unless you have a backup).`)) return;
+  state.store.teams = state.store.teams.filter(x => x.id !== t.id);
+  saveStore(state.store);
+  selectTeam(null);
+}
+
+// ---------------------------------------------------------------- slots
+
+function renderSlots(t) {
+  const grid = h('div', {class: 'tb-slots'});
+  for (let i = 0; i < 6; i++) {
+    const set = t.slots[i];
+    const selected = state.slot === i;
+    if (!set) {
+      const canAdd = i === t.slots.length;
+      grid.append(h('button', {
+        class: 'tb-slot tb-slot-empty' + (selected ? ' tb-selected' : ''), disabled: !canAdd,
+        onclick: () => { state.slot = i; renderMain(); renderUsage(); },
+      }, canAdd ? '+ Add Pokémon' : ''));
+      continue;
+    }
+    const issues = setIssues(set, t.format);
+    grid.append(h('button', {
+      class: 'tb-slot' + (selected ? ' tb-selected' : '') + (issues.length ? ' tb-has-issues' : ''),
+      title: issues.map(x => x.message).join('\n') || null,
+      onclick: () => { state.slot = i; renderMain(); renderUsage(); },
+    },
+    sprite(battleForme(set)),
+    h('span', {class: 'tb-slot-text'},
+      h('strong', null, set.nickname || set.species || '(no species)'),
+      h('span', {class: 'tb-muted'}, set.item || 'No item'),
+      h('span', {class: 'tb-slot-moves'}, set.moves.filter(Boolean).join(' · ') || 'No moves'),
+      h('span', {class: 'tb-muted tb-small'}, `${set.nature} · ${spSummary(set.sps)}`)),
+    issues.length ? h('span', {class: 'tb-warn-dot'}, '!') : null));
+  }
+  return grid;
+}
+
+// ---------------------------------------------------------------- editor
+
+function renderEditor() {
+  const t = team();
+  const box = els.editor;
+  if (!box) return;
+  box.textContent = '';
+  if (!t || state.slot == null) {
+    box.append(h('p', {class: 'tb-muted'}, 'Click a slot to edit it, or use the usage list on the right to add a Pokémon with one click.'));
+    return;
+  }
+  let set = t.slots[state.slot];
+  const legalSpecies = Object.entries(dex.species).filter(([, s]) => s.formats.includes(t.format)).map(([n]) => n);
+  els.lists.textContent = '';
+  els.lists.append(datalist('tb-species-list', legalSpecies));
+
+  const speciesInput = h('input', {
+    class: 'tb-input tb-species', list: 'tb-species-list', value: set ? set.species : '',
+    placeholder: 'Type a Pokémon…', 'aria-label': 'Pokémon', autocomplete: 'off',
+    onchange: e => setSpecies(e.target.value),
+  });
+
+  if (!set) {
+    box.append(h('h3', null, `Slot ${state.slot + 1}`),
+      h('label', {class: 'tb-field'}, h('span', null, 'Pokémon'), speciesInput));
+    setTimeout(() => speciesInput.focus(), 0);
+    return;
+  }
+
+  const info = dex.species[set.species];
+  const items = Object.entries(dex.items)
+    .filter(([, it]) => it.formats.includes(t.format) && (!it.megaStone || dex.formes[it.megaStone]?.base === set.species))
+    .map(([n]) => n);
+  els.lists.append(
+    datalist('tb-item-list', items),
+    datalist('tb-move-list', info ? info.moves : Object.keys(dex.moves)));
+
+  const update = () => { save(); refresh(); };
+  const field = (label, control, key) => h('label', {class: 'tb-field', 'data-field': key}, h('span', null, label), control);
+
+  const abilities = info ? [...info.abilities] : [];
+  if (set.ability && !abilities.includes(set.ability)) abilities.push(set.ability);
+  const abilitySelect = h('select', {
+    class: 'tb-input', onchange: e => { set.ability = e.target.value; update(); },
+  }, abilities.map(a => {
+    const o = h('option', {value: a, title: dex.abilities[a]?.desc || ''}, a);
+    o.selected = a === set.ability;
+    return o;
+  }));
+
+  const natureSelect = h('select', {
+    class: 'tb-input', onchange: e => { set.nature = e.target.value; update(); },
+  }, Object.keys(dex.natures).sort().map(n => {
+    const o = h('option', {value: n}, natureLabel(n));
+    o.selected = n === set.nature;
+    return o;
+  }));
+
+  // Stats table: base, SP input, level-50 stat
+  const spRows = STATS.map(stat => {
+    const input = h('input', {
+      class: 'tb-input tb-sp', type: 'number', min: 0, max: MAX_STAT_SP, value: set.sps[stat] || 0,
+      'aria-label': `${STAT_LABEL[stat]} SPs`,
+      oninput: e => { set.sps[stat] = Math.max(0, Math.floor(Number(e.target.value) || 0)); update(); },
+    });
+    return h('tr', {'data-field': `sp-${stat}`},
+      h('th', null, STAT_LABEL[stat]),
+      h('td', {class: 'tb-base'}),
+      h('td', null, input),
+      h('td', {class: 'tb-stat'}));
+  });
+  const spTable = h('table', {class: 'tb-sp-table'},
+    h('thead', null, h('tr', null, h('th'), h('th', null, 'Base'), h('th', null, 'SPs'), h('th', null, 'Lv 50'))),
+    h('tbody', null, spRows, h('tr', {'data-field': 'sp-total'}, h('th', null, 'Total'), h('td'), h('td', {class: 'tb-sp-total', colspan: 2}))));
+  const presets = h('div', {class: 'tb-row tb-gap-sm tb-presets'},
+    h('span', {class: 'tb-muted tb-small'}, 'SP presets'),
+    SP_PRESETS.map(p => h('button', {
+      class: 'tb-btn tb-btn-small',
+      onclick: () => {
+        for (const stat of STATS) set.sps[stat] = p.sps[stat] || 0;
+        save();
+        renderEditor();
+        refreshOthers();
+      },
+    }, p.label)));
+
+  const moveInputs = set.moves.map((move, i) => h('div', {class: 'tb-move', 'data-field': `move${i}`},
+    h('input', {
+      class: 'tb-input', list: 'tb-move-list', value: move, placeholder: `Move ${i + 1}`, autocomplete: 'off',
+      onchange: e => { set.moves[i] = canonical('moves', e.target.value) || e.target.value.trim(); e.target.value = set.moves[i]; update(); },
+    }),
+    h('span', {class: 'tb-move-info tb-small tb-muted'})));
+
+  box.append(
+    h('div', {class: 'tb-editor-head'},
+      sprite(battleForme(set), 'lg'),
+      h('div', {class: 'tb-editor-title'},
+        h('div', {class: 'tb-row'},
+          field('Pokémon', speciesInput, 'species'),
+          field('Nickname', h('input', {
+            class: 'tb-input', value: set.nickname, maxlength: 18, placeholder: '(optional)',
+            onchange: e => { set.nickname = e.target.value.trim(); update(); },
+          }))),
+        h('div', {class: 'tb-types tb-small'}))),
+    h('div', {class: 'tb-editor-grid'},
+      h('div', null,
+        field('Item', h('input', {
+          class: 'tb-input', list: 'tb-item-list', value: set.item, placeholder: 'No item', autocomplete: 'off',
+          onchange: e => { set.item = e.target.value.trim() ? canonical('items', e.target.value) || e.target.value.trim() : ''; e.target.value = set.item; save(); renderEditor(); refreshOthers(); },
+        }), 'item'),
+        field('Ability', abilitySelect, 'ability'),
+        field('Nature', natureSelect, 'nature'),
+        h('div', {class: 'tb-field', 'data-field': 'moves'}, h('span', null, 'Moves'), moveInputs)),
+      h('div', null, spTable, presets)),
+    h('ul', {class: 'tb-issues'}),
+    h('div', {class: 'tb-row tb-gap-sm'},
+      h('button', {class: 'tb-btn', onclick: () => copy(exportSet(set), 'Pokémon copied as Showdown text.')}, 'Copy as text'),
+      h('button', {class: 'tb-btn tb-btn-danger', onclick: removeSlot}, 'Remove Pokémon'))
+  );
+  refreshEditor();
+}
+
+/** Updates the parts of the editor that depend on values (stats, totals, warnings) without rebuilding it. */
+function refreshEditor() {
+  const t = team();
+  const set = currentSet();
+  if (!t || !set || !els.editor) return;
+  const box = els.editor;
+  const info = dex.species[set.species];
+  const forme = dex.formes[battleForme(set)];
+  const statsSource = forme || info;
+
+  const types = box.querySelector('.tb-types');
+  if (types) {
+    types.textContent = statsSource ? statsSource.types.join(' / ') : '';
+    if (forme) types.append(` · Mega Evolves into ${battleForme(set)} (${forme.ability})`);
+  }
+  let total = 0;
+  for (const stat of STATS) {
+    const row = box.querySelector(`[data-field="sp-${stat}"]`);
+    const sp = set.sps[stat] || 0;
+    total += sp;
+    if (!row) continue;
+    const base = statsSource ? statsSource.stats[stat] : null;
+    row.querySelector('.tb-base').textContent = base ?? '–';
+    row.querySelector('.tb-stat').textContent = base == null ? '–' : calcStat(stat, base, sp, set.nature);
+  }
+  const totalCell = box.querySelector('.tb-sp-total');
+  if (totalCell) {
+    const left = MAX_TOTAL_SP - total;
+    totalCell.textContent = `${total} / ${MAX_TOTAL_SP}` + (left > 0 ? ` (${left} left)` : left < 0 ? ` (${-left} over)` : '');
+  }
+  box.querySelectorAll('.tb-move').forEach((row, i) => {
+    const move = dex.moves[set.moves[i]];
+    row.querySelector('.tb-move-info').textContent = move ?
+      `${move.type} · ${move.category}${move.bp ? ` · ${move.bp} BP` : ''}${move.acc ? ` · ${move.acc}%` : ''}` : '';
+    row.title = move ? move.desc : '';
+  });
+
+  const issues = setIssues(set, t.format);
+  box.querySelectorAll('[data-field]').forEach(el => el.classList.remove('tb-invalid'));
+  for (const issue of issues) box.querySelector(`[data-field="${issue.field}"]`)?.classList.add('tb-invalid');
+  const list = box.querySelector('.tb-issues');
+  list.textContent = '';
+  for (const issue of issues) list.append(h('li', null, issue.message));
+}
+
+/** Everything except the editor: after an edit, the list, slots and usage may change too. */
+function refreshOthers() {
+  const t = team();
+  renderTeams();
+  if (t) {
+    els.main.querySelector('.tb-team-issues')?.replaceWith(renderTeamIssues(t));
+    els.main.querySelector('.tb-slots')?.replaceWith(renderSlots(t));
+  }
+  renderUsage();
+}
+
+function refresh() {
+  refreshEditor();
+  refreshOthers();
+}
+
+function setSpecies(text) {
+  const t = team();
+  const resolved = resolveSpecies(text);
+  const existing = t.slots[state.slot];
+  if (!resolved) {
+    if (text.trim()) toast(`${text.trim()} is not in Pokémon Champions.`);
+    renderEditor();
+    return;
+  }
+  const set = existing && existing.species === resolved.species ? existing : emptySet(resolved.species);
+  const info = dex.species[resolved.species];
+  if (!set.ability || !info.abilities.includes(set.ability)) set.ability = info.abilities[0];
+  if (resolved.forme) set.item = dex.formes[resolved.forme].item;
+  t.slots[state.slot] = set;
+  save();
+  renderMain();
+  renderTeams();
+  renderUsage();
+}
+
+function removeSlot() {
+  const t = team();
+  t.slots.splice(state.slot, 1);
+  state.slot = null;
+  save();
+  renderAll();
+}
+
+// ---------------------------------------------------------------- usage panel
+
+/** The ability a team (base) species should have when applying a Mega forme's usage set. */
+function baseAbility(species, format, fallback) {
+  const info = dex.species[species];
+  const base = usageFor(species, format).find(e => e.name === species);
+  if (base && info.abilities.includes(base.set.ability)) return base.set.ability;
+  return info.abilities.includes(fallback) ? fallback : info.abilities[0];
+}
+
+function applyUsage(entry, slotIndex) {
+  const t = team();
+  const previous = t.slots[slotIndex] ? structuredClone(t.slots[slotIndex]) : null;
+  const forme = dex.formes[entry.name];
+  const species = forme ? forme.base : entry.name;
+  const set = emptySet(species);
+  if (previous && previous.species === species) set.nickname = previous.nickname;
+  set.item = entry.set.item || '';
+  set.ability = forme ? baseAbility(species, t.format, previous?.ability) : entry.set.ability;
+  set.moves = [...entry.set.moves, '', '', '', ''].slice(0, 4);
+  let keptSps = false;
+  if (entry.set.sps) {
+    set.nature = entry.set.nature;
+    set.sps = {...entry.set.sps};
+  } else if (previous && previous.species === species) {
+    set.nature = previous.nature;
+    set.sps = {...previous.sps};
+    keptSps = true;
+  }
+  t.slots[slotIndex] = set;
+  state.slot = slotIndex;
+  state.undo = {teamId: t.id, slotIndex, previous};
+  save();
+  renderAll();
+  const note = entry.set.sps ? '' : keptSps ? ' No SP data, so your SPs were kept.' : ' No SP data for this Pokémon yet.';
+  toast(`Applied ${entry.name} usage set to slot ${slotIndex + 1}.${note}`, {label: 'Undo', run: undo});
+}
+
+function undo() {
+  const u = state.undo;
+  if (!u) return;
+  const t = state.store.teams.find(x => x.id === u.teamId);
+  if (!t) return;
+  if (u.previous) t.slots[u.slotIndex] = u.previous;
+  else t.slots.splice(u.slotIndex, 1);
+  state.undo = null;
+  state.teamId = t.id;
+  state.slot = u.previous ? u.slotIndex : null;
+  touch(t);
+  saveStore(state.store);
+  renderAll();
+  toast('Undone.');
+}
+
+function usageCard(entry, slotIndex, t) {
+  const s = entry.set;
+  const old = entry.regulation !== dex.regulation;
+  return h('div', {class: 'tb-usage-card'},
+    h('div', {class: 'tb-row tb-usage-card-head'},
+      sprite(entry.name, 'sm'),
+      h('strong', null, entry.name),
+      h('span', {class: 'tb-muted tb-small'}, `${formatPct(entry.usage)} of teams`),
+      h('button', {
+        class: 'tb-btn tb-btn-primary tb-btn-small', onclick: () => applyUsage(entry, slotIndex),
+        title: 'Overwrite this slot with this set (you can Undo)',
+      }, 'Apply')),
+    h('div', {class: 'tb-small tb-muted'},
+      `Usage Composite · ${entry.source}`,
+      old ? h('span', {class: 'tb-old'}, ` · from Reg ${entry.regulation}`) : null,
+      s.sps ? (entry.spreadFrom && entry.spreadFrom !== dex.regulation ? ` · SPs from Reg ${entry.spreadFrom} ladder` : '') :
+        h('span', {class: 'tb-old'}, ' · no SP data')),
+    h('pre', {class: 'tb-set-preview'}, exportSet({...s, species: entry.name, nickname: '', sps: s.sps || {}, nature: s.nature || ''})),
+    h('details', null,
+      h('summary', {class: 'tb-small'}, 'Usage details'),
+      topTable('Moves', entry.top.moves),
+      topTable('Items', entry.top.items),
+      topTable('Abilities', entry.top.abilities),
+      topTable('Spreads', entry.top.spreads.map(([sp, pct]) => [sp.replace(':', ' '), pct]))));
+}
+
+function topTable(title, rows) {
+  if (!rows || !rows.length) return null;
+  return h('table', {class: 'tb-top-table'},
+    h('caption', null, title),
+    h('tbody', null, rows.map(([name, pct]) => h('tr', null, h('td', null, name), h('td', null, formatPct(pct))))));
+}
+
+function renderUsage() {
+  const t = team();
+  els.usage.textContent = '';
+  if (!t) {
+    els.usage.append(h('div', {class: 'tb-col-head'}, h('h2', null, 'Usage')),
+      h('p', {class: 'tb-muted'}, 'Select a team to see usage sets.'));
+    return;
+  }
+  const sources = usage.formats[t.format]?.sources || {};
+  const set = currentSet();
+  const slotIndex = state.slot ?? t.slots.length;
+  const head = h('div', {class: 'tb-col-head'}, h('h2', null, `Usage · ${regLabel(t.format)}`));
+  const sourceNote = h('p', {class: 'tb-muted tb-small'}, 'Sources: ' +
+    [sources.pikalytics && `Pikalytics (updated ${sources.pikalytics.updated})`,
+      sources.smogon && `Smogon ${sources.smogon.month} ladder`,
+      sources.previous && `previous regulation: Smogon ${sources.previous.month} ladder`]
+      .filter(Boolean).join(' · '));
+  els.usage.append(head, sourceNote);
+
+  if (set && set.species) {
+    const entries = usageFor(set.species, t.format);
+    if (!entries.length) {
+      els.usage.append(h('p', {class: 'tb-muted'}, `No usage data for ${set.species} in ${regLabel(t.format)} (it is used by fewer than 1% of teams, or is new).`));
+    }
+    for (const entry of entries) els.usage.append(usageCard(entry, state.slot, t));
+    return;
+  }
+  if (t.slots.length >= 6 && state.slot == null) {
+    els.usage.append(h('p', {class: 'tb-muted'}, 'Click a Pokémon to see its usage sets.'));
+    return;
+  }
+  els.usage.append(h('p', {class: 'tb-small'}, `Most used Pokémon. Click to add to slot ${slotIndex + 1}:`));
+  const inTeam = new Set(t.slots.map(s => s.species));
+  els.usage.append(h('ul', {class: 'tb-usage-list'}, usageList(t.format)
+    .filter(e => !inTeam.has(dex.formes[e.name]?.base || e.name))
+    .map(e => h('li', null, h('button', {
+      class: 'tb-usage-pick', onclick: () => applyUsage(e, slotIndex),
+      title: `Add ${e.name} with its Usage Composite set`,
+    }, sprite(e.name, 'sm'), h('span', null, e.name),
+    h('span', {class: 'tb-muted tb-small'}, formatPct(e.usage) + (e.regulation !== dex.regulation ? ` · Reg ${e.regulation}` : '')))))));
+}
+
+// ---------------------------------------------------------------- import
+
+function openImport(mode) {
+  const t = team();
+  const dialog = h('dialog', {class: 'tb-dialog'});
+  const text = h('textarea', {class: 'tb-input', rows: 14, placeholder: 'Paste a PokePaste link, or Showdown team text'});
+  const status = h('p', {class: 'tb-small tb-muted'});
+  const run = async () => {
+    const value = text.value.trim();
+    if (!value) return;
+    let name = null;
+    let notes = '';
+    let body = value;
+    try {
+      if (pokepasteId(value) && !value.includes('\n')) {
+        status.textContent = 'Fetching from PokePaste…';
+        const paste = await fetchPokepaste(value);
+        body = paste.paste;
+        name = paste.title || null;
+        notes = paste.notes || '';
+      }
+      const {sets, warnings} = parseTeam(body);
+      if (!sets.length) throw new Error('No Pokémon found in that text.');
+      let target;
+      if (mode === 'replace' && t) {
+        target = t;
+        target.slots = sets;
+        if (notes && !target.notes) target.notes = notes;
+      } else {
+        target = newTeam(window.Ext ? window.Ext.getFormat() : 'Doubles', name || 'Imported team');
+        target.slots = sets;
+        target.notes = notes;
+        state.store.teams.push(target);
+      }
+      touch(target);
+      saveStore(state.store);
+      dialog.close();
+      selectTeam(target.id);
+      toast(`Imported ${sets.length} Pokémon.` + (warnings.length ? ` ${warnings.join(' ')}` : ''));
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  };
+  dialog.append(
+    h('h2', null, mode === 'replace' ? `Replace the Pokémon in "${t.name}"` : 'Import a team'),
+    h('p', {class: 'tb-small tb-muted'}, 'Paste a pokepast.es link, or text exported from Showdown or another team builder. ' +
+      'Stat Points go on the "EVs:" line; old EV numbers (like 252) are converted to SPs.'),
+    text, status,
+    h('div', {class: 'tb-row tb-gap-sm'},
+      h('button', {class: 'tb-btn tb-btn-primary', onclick: run}, 'Import'),
+      h('button', {class: 'tb-btn', onclick: () => dialog.close()}, 'Cancel')));
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  text.focus();
+}
+
+// ---------------------------------------------------------------- start
+
+function applyTheme() {
+  const pref = localStorage.getItem('darkTheme');
+  const dark = pref === 'true' || (pref !== 'false' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('ext-dark', dark);
+}
+
+applyTheme();
+loadData().then(() => {
+  if (!team()) state.teamId = null;
+  renderShell();
+  renderAll();
+}).catch(err => {
+  root.textContent = `Could not load team builder data: ${err.message}`;
+});

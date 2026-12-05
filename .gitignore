@@ -1,5 +1,9 @@
 # Upstream smogon/damage-calc checkout (fetched fresh by tools/build.mjs)
 upstream/
+# Pokémon Showdown checkout (legality data source, fetched by tools/data/showdown.mjs)
+showdown/
+# Generated data (npm run data)
+data-cache/
 # Build output that gets deployed to GitHub Pages
 site/
 node_modules/

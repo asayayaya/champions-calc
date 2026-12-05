@@ -92,9 +92,13 @@ header.ext-header {
     font-size: 11px;
 }
 .ext-sp-presets-label {
+    flex: 0 0 auto;
     margin-right: 2px;
     opacity: 0.75;
     white-space: nowrap;
+}
+.ext-sp-preset {
+    flex: 0 0 auto;
 }
 .ext-sp-preset {
     padding: 2px 7px;

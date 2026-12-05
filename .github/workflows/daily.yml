@@ -47,6 +47,9 @@ jobs:
             git push
           fi
 
+      - name: Update data (legality from Pokémon Showdown, usage from Pikalytics + Smogon)
+        run: node tools/data/update.mjs
+
       - name: Build from latest smogon/damage-calc and run engine tests
         run: node tools/build.mjs --test
 
