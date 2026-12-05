@@ -41,9 +41,9 @@
   - 只顯示當前格式的 set。
 - **SP preset：**
   - 選項有 HP/Def、HP/SpD、Atk/Spe、SpA/Spe、HP/Atk、HP/SpA、Reset。
-  - 按下去會覆蓋整個 SP 分配：兩項各 32 點，剩下 2 點固定放（HP/Def 放 SpD，HP/SpD 放 Def，其餘放 HP）。
+  - 按下去會覆蓋整個 SP 分配：兩項各 32 點，剩下 2 點固定放（HP/Def 放 SpD，HP/SpD 放 Def，Atk/Spe 和 SpA/Spe 放 HP，HP/Atk 放 Def，HP/SpA 放 SpD）。
   - 不改 nature。
-  - 另外加上 66 點總上限檢查。
+  - 另外加上 66 點總上限檢查：Total 顯示「x / 66」和剩餘點數，超過時變紅；單項超過 32 的輸入框也標紅。只警告，不阻止輸入。
 - **左邊 strip：** 我的隊伍 6 格，點一下載入左邊。Switch team 的 dropdown 只列出當前格式的隊伍。
 - **右邊 strip：** 對手隊伍。可以貼 pokepaste 網址或文字、選已存的隊伍，或者逐隻從 usage set 選。點一下載入右邊。貼上的隊伍會記住到下次打開，另外有 "Save as team" 按鈕。
 - **Mega：** 帶 Mega Stone 的寶可夢直接載入 Mega 形態，格子上有開關可以切回原形態。usage set 也一樣。

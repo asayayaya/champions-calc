@@ -54,6 +54,76 @@ header.ext-header {
     font-weight: bold;
 }
 
+/* ---- Site-wide Singles / Doubles toggle ---- */
+.ext-format {
+    display: inline-flex;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    overflow: hidden;
+}
+.ext-format-btn {
+    padding: 5px 14px;
+    border: 0;
+    background: transparent;
+    color: #c9d3ea;
+    font-size: 13px;
+    cursor: pointer;
+}
+.ext-format-btn + .ext-format-btn {
+    border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+.ext-format-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+.ext-format-btn.ext-format-active {
+    background: #3b5bdb;
+    color: #fff;
+    font-weight: bold;
+}
+
+/* ---- SP presets and limits ---- */
+.ext-sp-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 11px;
+}
+.ext-sp-presets-label {
+    margin-right: 2px;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+.ext-sp-preset {
+    padding: 2px 7px;
+    border: 1px solid #8a94a8;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.ext-sp-preset:hover {
+    background: #3b5bdb;
+    border-color: #3b5bdb;
+    color: #fff;
+}
+.ext-sp-limit {
+    opacity: 0.75;
+    font-size: 11px;
+}
+input.sps.ext-over {
+    border: 2px solid #e03131 !important;
+    color: #e03131;
+}
+.ext-over {
+    color: #e03131 !important;
+    font-weight: bold;
+    opacity: 1;
+}
+
 /* ---- Outdated-engine warning ---- */
 .ext-banner {
     margin: -8px 24px 16px;

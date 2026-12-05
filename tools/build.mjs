@@ -2,8 +2,9 @@
 //   1. fetch the latest smogon/damage-calc master into ./upstream
 //   2. install + build it with its own build script (produces upstream/dist)
 //   3. optionally run the engine's unit tests
-//   4. copy upstream/dist to ./site and apply our extensions (tools/transform.mjs)
-//   5. write site/ext/status.json (what was built, from which upstream commit)
+//   4. copy upstream/dist to ./site
+//   5. apply our extensions (tools/transform.mjs) and write site/ext/status.json
+//      (what was built, from which upstream commit, for which regulation)
 //
 // Flags:
 //   --offline       don't fetch upstream; build whatever is checked out in ./upstream
@@ -53,9 +54,8 @@ if (args.has('--test')) {
 // 4. Copy + transform
 fs.rmSync(SITE, {recursive: true, force: true});
 fs.cpSync(path.join(UPSTREAM, 'dist'), SITE, {recursive: true});
-transformSite(SITE);
 
-// 5. Status file
+// 5. Status (also embedded in the page, so our scripts know the regulation before the calc loads)
 const toUtc = iso => new Date(iso).toISOString();
 const [commit, commitDate] = git('log -1 --format=%H%n%cI').split('\n');
 const engineUpdatedAt = toUtc(git('log -1 --format=%cI -- calc/src'));
@@ -69,5 +69,6 @@ const status = {
   // If the regulation changed after the engine's last change, upstream probably hasn't caught up yet.
   engineMayBeOutdated: engineUpdatedAt.slice(0, 10) < reg.since,
 };
+transformSite(SITE, status);
 fs.writeFileSync(path.join(SITE, 'ext', 'status.json'), JSON.stringify(status, null, 2));
 console.log('\nBuilt site/ from upstream', commit.slice(0, 7), status);
