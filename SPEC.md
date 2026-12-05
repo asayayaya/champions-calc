@@ -5,7 +5,7 @@
 ## 範圍
 - 自己用的網站，英文介面，只做電腦版，不做帳號。
 - 只支援 Pokémon Champions 的**當前 regulation**，舊 regulation 不保留。
-- Singles（官方排位，即 Showdown 的 BSS）和 Doubles（VGC）都做。網站頂部有全站 Singles / Doubles 切換，同時決定：
+- Singles（官方排位，即 Showdown 的 BSS）和 Doubles（VGC）都做。網站頂部有全站 **VGC | BSS** 切換（內部值是 Doubles / Singles）。之所以不叫 Singles / Doubles，是為了跟 calc 場地的 Singles/Doubles 區分：場地那個只影響傷害公式，可以臨時切換，例如對手只剩一隻時算範圍招式。頂部切換同時決定：
   - dropdown 顯示哪個格式的 usage set
   - calc 預設的場地
   - team strip 只列出哪個格式的隊伍

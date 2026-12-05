@@ -14,7 +14,12 @@
 
 	// ---- Site-wide Singles / Doubles ----
 	var FORMAT_KEY = 'ext.format';
-	var FORMATS = ['Singles', 'Doubles'];
+	// Shown as the metagame (VGC / BSS) so it isn't confused with the field's Singles/Doubles
+	// radio, which only changes the damage mechanics.
+	var FORMATS = [
+		{value: 'Doubles', label: 'VGC', title: 'VGC: official Doubles. Sets and teams for VGC.'},
+		{value: 'Singles', label: 'BSS', title: 'BSS: official Singles (Battle Stadium Singles). Sets and teams for BSS.'}
+	];
 	var listeners = [];
 
 	Ext.getFormat = function () {
@@ -42,20 +47,19 @@
 		if (!slot) return;
 		slot.textContent = '';
 		FORMATS.forEach(function (format) {
-			var button = el('button', 'ext-format-btn', format);
+			var button = el('button', 'ext-format-btn', format.label);
 			button.type = 'button';
+			button.title = format.title +
+				' Switching also sets the field below; you can still flip the field on its own for a one-off calc.';
 			button.setAttribute('role', 'radio');
-			var active = format === Ext.getFormat();
+			var active = format.value === Ext.getFormat();
 			button.setAttribute('aria-checked', String(active));
 			if (active) button.className += ' ext-format-active';
 			button.addEventListener('click', function () {
-				if (format !== Ext.getFormat()) Ext.setFormat(format);
+				if (format.value !== Ext.getFormat()) Ext.setFormat(format.value);
 			});
 			slot.appendChild(button);
 		});
-		slot.title = Ext.getFormat() === 'Doubles' ?
-			'Doubles: official VGC ranked/tournament sets' :
-			'Singles: official ranked Singles (Battle Stadium Singles) sets';
 	}
 
 	// ---- Data freshness: header badge + warning banner when the engine lags a new regulation ----
