@@ -15,6 +15,8 @@ const DROP_FILES = ['honkalculate.html', 'randoms.html', 'oms.html', 'shared.tem
 
 // Our scripts (paths under site/ext/), loaded in this order after all of upstream's scripts.
 export const SCRIPTS = ['data/usage-sets.js', 'ext.js', 'sets.js', 'sp.js'];
+// ES modules for the calc page (run after the classic scripts, before the page's ready handlers).
+export const MODULES = ['calc-teams.js'];
 
 const PAGES = [
   {href: './index.html', label: 'Calculator'},
@@ -62,6 +64,7 @@ function transformCalcPage(html, status, site) {
   const scripts = [
     statusScript(status),
     ...SCRIPTS.map(file => `<script type="text/javascript" src="${tag(file)}"></script>`),
+    ...MODULES.map(file => `<script type="module" src="${tag(file)}"></script>`),
   ].join('\n');
   html = mustReplace(html, /<\/body>/, `${scripts}\n</body>`, 'inject js');
   return html;

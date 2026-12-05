@@ -117,6 +117,7 @@ header.ext-header {
 .ext-sp-limit {
     opacity: 0.75;
     font-size: 11px;
+    white-space: nowrap;
 }
 input.sps.ext-over {
     border: 2px solid #e03131 !important;
@@ -141,6 +142,185 @@ input.sps.ext-over {
     border: 1px solid #f0c000;
     color: #5c4400;
 }
+
+/* ---- Team strips (calc-teams.js) ----
+ * Wide screens: a vertical column in the empty space beside each Pokémon panel.
+ * Narrower screens: a compact row at the top of the panel. */
+.poke-info {
+    position: relative;
+}
+/* Upstream styles every span inside a panel (".poke-info span { display: inline-block; width: 2.5em }");
+   undo that for ours, with selectors specific enough to win. */
+.poke-info .ext-strip span,
+.poke-info .ext-sp-presets span {
+    width: auto;
+}
+.poke-info .ext-strip .ext-strip-text { display: flex; }
+.poke-info .ext-strip .ext-strip-text > span { display: block; }
+.poke-info .ext-strip .ext-strip-modified { display: inline-block; }
+.poke-info .ext-strip .ext-strip-chips { display: flex; }
+.ext-has-chips .ext-strip-slot { padding-right: 36px; }
+.ext-strip {
+    box-sizing: border-box;
+    font-size: 12px;
+    text-align: left;
+}
+@media (min-width: 1640px) {
+    .ext-strip {
+        position: absolute;
+        top: 0;
+        width: 160px;
+        padding: 8px;
+        border: 1px solid rgba(128, 128, 128, 0.35);
+        border-radius: 6px;
+        background: rgba(128, 128, 128, 0.08);
+    }
+    .ext-strip-left { right: 100%; margin-right: 14px; }
+    .ext-strip-right { left: 100%; margin-left: 14px; }
+    .ext-strip-slots { display: flex; flex-direction: column; gap: 4px; }
+}
+@media (max-width: 1639px) {
+    .ext-strip { margin-bottom: 8px; padding: 6px; border: 1px dashed rgba(128, 128, 128, 0.4); border-radius: 6px; }
+    .ext-strip-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    .ext-strip-item { display: none !important; }
+}
+.ext-strip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+.ext-strip-title { font-weight: bold; }
+.ext-strip-link, .ext-strip-note a { color: #63aed1; }
+.ext-strip-note { margin: 4px 0; font-size: 11px; opacity: 0.8; }
+.ext-strip-select {
+    width: 100%;
+    margin-bottom: 6px;
+    font-size: 12px;
+}
+.ext-strip-row { position: relative; }
+.ext-strip-slot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 44px;
+    padding: 2px 4px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ext-strip-slot:hover { background: rgba(59, 91, 219, 0.15); }
+.ext-strip-loaded { border: 2px solid #3b5bdb; background: rgba(59, 91, 219, 0.18); }
+.ext-strip-sprite { width: 40px; height: 40px; flex: 0 0 40px; object-fit: contain; image-rendering: pixelated; }
+.ext-strip-text { display: flex; flex-direction: column; min-width: 0; }
+.ext-strip-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-strip-name { font-weight: bold; }
+.ext-strip-item { font-size: 10px; opacity: 0.75; }
+.ext-strip-modified {
+    align-self: flex-start;
+    margin-top: 1px;
+    padding: 0 5px;
+    border-radius: 7px;
+    background: #f08c00;
+    color: #fff;
+    font-size: 9px;
+    font-weight: bold;
+}
+.ext-strip-chips {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    display: flex;
+    gap: 2px;
+}
+.ext-chip {
+    padding: 0 4px;
+    border: 1px solid rgba(128, 128, 128, 0.6);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 9px;
+    line-height: 14px;
+    cursor: pointer;
+    opacity: 0.7;
+}
+.ext-chip-on { background: #7048e8; border-color: #7048e8; color: #fff; opacity: 1; }
+.ext-chip-remove { font-size: 11px; }
+.ext-strip-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ext-strip-btn {
+    padding: 3px 8px;
+    border: 1px solid rgba(128, 128, 128, 0.6);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.ext-strip-btn:hover:not(:disabled) { background: #3b5bdb; border-color: #3b5bdb; color: #fff; }
+.ext-strip-btn:disabled { opacity: 0.4; cursor: default; }
+.ext-strip-save { width: 100%; margin-top: 6px; }
+.ext-strip-save:not(:disabled), .ext-strip-primary { background: #3b5bdb; border-color: #3b5bdb; color: #fff; }
+
+/* ---- Calc-page dialogs and toast ---- */
+.ext-dialog {
+    width: min(560px, 90vw);
+    padding: 16px;
+    border: 1px solid rgba(128, 128, 128, 0.5);
+    border-radius: 10px;
+    background: #fff;
+    color: #1d2433;
+    font-size: 13px;
+    text-align: left;
+}
+body.dark-theme .ext-dialog { background: #222; color: #e4e4e4; }
+.ext-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ext-dialog h3 { margin: 0 0 10px; font-size: 15px; }
+.ext-dialog textarea, .ext-dialog-search {
+    box-sizing: border-box;
+    width: 100%;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+.ext-dialog-search { padding: 6px; margin-bottom: 8px; font-family: inherit; }
+.ext-dialog-status { min-height: 16px; margin: 6px 0; font-size: 12px; color: #e8590c; }
+.ext-dialog-actions { display: flex; gap: 6px; margin-top: 10px; }
+.ext-usage-list { max-height: 50vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.ext-usage-pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ext-usage-pick:hover { background: rgba(59, 91, 219, 0.15); }
+.ext-usage-pick span:nth-child(2) { flex: 1; }
+.ext-usage-pct { opacity: 0.7; font-size: 11px; }
+.ext-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 100;
+    transform: translateX(-50%);
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: #1d2433;
+    color: #fff;
+    font-size: 13px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.ext-toast[hidden] { display: none; }
 
 /* ---- Upstream UI we hide: other generations/modes live on the original Smogon calc ---- */
 .modeSelection {

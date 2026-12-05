@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {SITE, UPSTREAM, readJson} from './lib.mjs';
-import {SCRIPTS} from './transform.mjs';
+import {MODULES, SCRIPTS} from './transform.mjs';
 
 const failures = [];
 function check(ok, message) {
@@ -17,7 +17,7 @@ function check(ok, message) {
 
 // --- The page itself
 const index = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
-for (const file of [...SCRIPTS, 'ext.css']) {
+for (const file of [...SCRIPTS, ...MODULES, 'ext.css']) {
   check(index.includes(`./ext/${file}?`), `index.html loads ext/${file}`);
 }
 check(index.includes('window.EXT_STATUS = {'), 'index.html embeds the build status');

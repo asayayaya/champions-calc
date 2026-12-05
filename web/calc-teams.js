@@ -1,0 +1,501 @@
+// Champions Calc: your teams inside the calculator (ES module, loaded after upstream's scripts).
+//
+//  - Every team builder set is added to the calc's set list ("Team: <name> · <slot>"), so it shows up
+//    first in the Pokémon search for its format.
+//  - Left strip (beside Pokémon 1): one of your teams, 6 slots; click to load into Pokémon 1.
+//    Changes made in the calc are temporary until you press "Save to team".
+//  - Right strip (beside Pokémon 2): the opponent's team: pasted (PokePaste/text), one of your saved
+//    teams, or built from usage sets; click to load into Pokémon 2.
+//  - A Pokémon holding its Mega Stone loads as its Mega forme; the "Mega" chip switches it back.
+
+import {FORMAT_LABEL, battleForme, dex, loadData, resolveSpecies, spriteUrls, usageList} from './tb/data.js';
+import {allowedAbilities} from './tb/legality.js';
+import {STORAGE_KEY, emptySet, loadStore, newTeam, saveStore, touch} from './tb/store.js';
+import {fetchPokepaste, parseTeam, pokepasteId} from './tb/text.js';
+
+const Ext = window.Ext;
+const LEGACY = {hp: 'hp', atk: 'at', def: 'df', spa: 'sa', spd: 'sd', spe: 'sp'};
+const OPPONENT_KEY = 'ext.opponent.v1';
+const MEGA_OFF_KEY = 'ext.calc.megaOff';
+const teamKey = format => `ext.calc.team.${format}`;
+
+let store = loadStore();
+let opponent = loadOpponent();
+let megaOff = JSON.parse(localStorage.getItem(MEGA_OFF_KEY) || '{}');
+const loaded = {p1: null, p2: null}; // what each panel last loaded from a strip
+const strips = {};
+
+// ---------------------------------------------------------------- helpers
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (key === 'value') el.value = value;
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : String(child));
+  }
+  return el;
+}
+
+function sprite(name) {
+  const urls = spriteUrls(name);
+  const img = h('img', {class: 'ext-strip-sprite', src: urls.shift(), alt: '', loading: 'lazy'});
+  img.addEventListener('error', () => {
+    if (urls.length) img.src = urls.shift();
+    else img.style.visibility = 'hidden';
+  });
+  return img;
+}
+
+function toast(message) {
+  let el = document.querySelector('.ext-toast');
+  if (!el) {
+    el = h('div', {class: 'ext-toast', role: 'status'});
+    document.body.append(el);
+  }
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+
+function loadOpponent() {
+  try {
+    const data = JSON.parse(localStorage.getItem(OPPONENT_KEY));
+    if (data && data.pasted && Array.isArray(data.pasted.slots)) return data;
+  } catch (e) { /* fall through */ }
+  return {source: 'paste', teamId: null, pasted: {name: 'Opponent', slots: []}};
+}
+
+function saveOpponent() {
+  localStorage.setItem(OPPONENT_KEY, JSON.stringify(opponent));
+}
+
+function teamsForFormat() {
+  return store.teams.filter(t => t.format === Ext.getFormat());
+}
+
+function myTeam() {
+  const id = localStorage.getItem(teamKey(Ext.getFormat()));
+  const teams = teamsForFormat();
+  return teams.find(t => t.id === id) || teams[0] || null;
+}
+
+function opponentSlots() {
+  if (opponent.source === 'team') {
+    const team = store.teams.find(t => t.id === opponent.teamId);
+    if (team) return {team, slots: team.slots};
+  }
+  return {team: null, slots: opponent.pasted.slots};
+}
+
+// ---------------------------------------------------------------- calc set registration
+
+function toCalcSet(set, ability, extra) {
+  const sps = {};
+  for (const [stat, legacy] of Object.entries(LEGACY)) if (set.sps[stat]) sps[legacy] = set.sps[stat];
+  return {level: 50, ability, item: set.item, nature: set.nature, moves: set.moves.filter(Boolean), sps, ...extra};
+}
+
+// Set names must be unique per Pokémon across teams, and can't be parsed wrongly by upstream.
+function teamLabels() {
+  const seen = {};
+  const labels = {};
+  for (const team of store.teams) {
+    const base = (team.name || 'Untitled team').replace(/[()]/g, '');
+    seen[base] = (seen[base] || 0) + 1;
+    labels[team.id] = seen[base] > 1 ? `${base} #${seen[base]}` : base;
+  }
+  return labels;
+}
+
+let registered = [];
+
+function register(species, name, set) {
+  if (!SETDEX_CHAMPIONS[species]) SETDEX_CHAMPIONS[species] = {};
+  SETDEX_CHAMPIONS[species][name] = set;
+  registered.push([species, name]);
+}
+
+/** Adds one team-builder set to the calc: as its battle forme, plus its base forme (hidden) for Megas. */
+function registerSet(set, name, extra) {
+  if (!set.species || !dex.species[set.species]) return;
+  const forme = battleForme(set);
+  if (forme !== set.species) {
+    register(forme, name, toCalcSet(set, dex.formes[forme].ability, extra));
+    const baseAbility = dex.species[set.species].abilities.includes(set.ability) ? set.ability : dex.species[set.species].abilities[0];
+    register(set.species, name, toCalcSet(set, baseAbility, {...extra, extHidden: true}));
+  } else {
+    register(set.species, name, toCalcSet(set, set.ability, extra));
+  }
+}
+
+function registerAll() {
+  for (const [species, name] of registered) delete SETDEX_CHAMPIONS[species]?.[name];
+  registered = [];
+  const labels = teamLabels();
+  for (const team of store.teams) {
+    team.slots.forEach((set, i) => registerSet(set, teamSetName(labels, team, i),
+      {extKind: 'team', extFormat: team.format, extTeamId: team.id, extSlot: i}));
+  }
+  opponent.pasted.slots.forEach((set, i) => registerSet(set, `Opponent · ${i + 1}`, {extKind: 'opponent'}));
+}
+
+function teamSetName(labels, team, i) {
+  return `Team: ${labels[team.id]} · ${i + 1}`;
+}
+
+// ---------------------------------------------------------------- loading into a panel
+
+function setNameFor(kind, team, i) {
+  return kind === 'opponent' && !team ? `Opponent · ${i + 1}` : teamSetName(teamLabels(), team, i);
+}
+
+function megaKey(teamId, i) {
+  return `${teamId || 'opponent'}:${i}`;
+}
+
+/** The calc species to load: the Mega forme, unless its "Mega" chip is switched off. */
+function calcSpecies(set, teamId, i) {
+  const forme = battleForme(set);
+  return forme !== set.species && megaOff[megaKey(teamId, i)] ? set.species : forme;
+}
+
+function readPanel(side) {
+  const $p = $('#' + side);
+  return JSON.stringify({
+    id: $p.find('input.set-selector').val(),
+    forme: $p.find('.forme').val(),
+    item: $p.find('.item').val(),
+    ability: $p.find('.ability').val(),
+    nature: $p.find('.nature').val(),
+    sps: Object.values(LEGACY).map(s => ~~$p.find(`.${s} input.sps`).val()),
+    moves: [1, 2, 3, 4].map(n => $p.find(`.move${n} select.move-selector`).val()),
+  });
+}
+
+function loadIntoPanel(side, kind, team, i) {
+  const slots = kind === 'team' ? team.slots : opponentSlots().slots;
+  const set = slots[i];
+  if (!set || !dex.species[set.species]) return toast(`${set ? set.species : 'This slot'} can't be loaded.`);
+  const species = calcSpecies(set, team?.id, i);
+  const name = setNameFor(kind, team, i);
+  const id = `${species} (${name})`;
+  if (!SETDEX_CHAMPIONS[species] || !SETDEX_CHAMPIONS[species][name]) registerAll();
+  // select2 3.4: data(obj, true) sets the value and label, then fires "change" for upstream's
+  // set loader. (A plain .val().change() would make select2 reset the label to its default.)
+  $(`#${side} input.set-selector`).select2('data', {id, text: id, pokemon: species, set: name}, true);
+  loaded[side] = {kind, teamId: team?.id || null, slot: i, id, snapshot: null, modified: false};
+  // Upstream fills the panel synchronously; take the snapshot once any follow-up events settle.
+  setTimeout(() => {
+    if (loaded[side] && loaded[side].id === id) loaded[side].snapshot = readPanel(side);
+    renderStrips();
+  }, 0);
+}
+
+function checkModified(side) {
+  const l = loaded[side];
+  if (!l || !l.snapshot) return;
+  if ($(`#${side} input.set-selector`).val() !== l.id) {
+    loaded[side] = null; // a different set was picked from the search
+  } else {
+    l.modified = readPanel(side) !== l.snapshot;
+  }
+  renderStrips();
+}
+
+/** Writes Pokémon 1 back into the team slot it was loaded from. */
+function saveToTeam() {
+  const l = loaded.p1;
+  const team = l && store.teams.find(t => t.id === l.teamId);
+  if (!team || !team.slots[l.slot]) return;
+  const $p = $('#p1');
+  const old = team.slots[l.slot];
+  const id = $p.find('input.set-selector').val();
+  const shown = $p.find('.forme').is(':visible') ? $p.find('.forme').val() : id.slice(0, id.indexOf(' ('));
+  const resolved = resolveSpecies(shown) || {species: old.species};
+  const set = emptySet(resolved.species);
+  set.nickname = old.nickname;
+  set.item = $p.find('.item').val() || '';
+  set.ability = $p.find('.ability').val() || '';
+  set.nature = $p.find('.nature').val();
+  for (const [stat, legacy] of Object.entries(LEGACY)) set.sps[stat] = ~~$p.find(`.${legacy} input.sps`).val();
+  const panelMoves = [1, 2, 3, 4].map(n => $p.find(`.move${n} select.move-selector`).val())
+    .filter(move => move && move !== '(No Move)');
+  // The calc may show moves in a different order; keep the team's order, putting new moves in the
+  // places of the ones that were replaced.
+  const kept = old.moves.map(move => (panelMoves.includes(move) ? move : null));
+  const added = panelMoves.filter(move => !kept.includes(move));
+  set.moves = kept.map(move => move || added.shift() || '');
+  if (!allowedAbilities(set).includes(set.ability)) set.ability = old.species === set.species ? old.ability : set.ability;
+  team.slots[l.slot] = set;
+  touch(team);
+  saveStore(store);
+  registerAll();
+  const species = calcSpecies(set, team.id, l.slot);
+  const name = setNameFor('team', team, l.slot);
+  l.id = `${species} (${name})`;
+  // Keep the panel as it is; just point its selection at the (updated) team set.
+  $p.find('input.set-selector').select2('data', {id: l.id, text: l.id, pokemon: species, set: name});
+  l.snapshot = readPanel('p1');
+  l.modified = false;
+  renderStrips();
+  toast(`Saved to ${team.name}, slot ${l.slot + 1}.`);
+}
+
+// ---------------------------------------------------------------- strips
+
+function slotButton(side, kind, team, set, i) {
+  const l = loaded[side];
+  const isLoaded = l && l.kind === kind && l.slot === i && l.teamId === (team?.id || null);
+  const forme = battleForme(set);
+  const isMega = forme !== set.species;
+  const off = megaOff[megaKey(team?.id, i)];
+  const button = h('button', {
+    class: 'ext-strip-slot' + (isLoaded ? ' ext-strip-loaded' : ''),
+    title: `Load into Pokémon ${side === 'p1' ? 1 : 2}`,
+    onclick: () => loadIntoPanel(side, kind, team, i),
+  },
+  sprite(isMega && !off ? forme : set.species),
+  h('span', {class: 'ext-strip-text'},
+    h('span', {class: 'ext-strip-name'}, set.nickname || set.species),
+    h('span', {class: 'ext-strip-item'}, set.item || 'No item'),
+    isLoaded && l.modified ? h('span', {class: 'ext-strip-modified'}, 'modified') : null));
+  const extras = [];
+  if (isMega) {
+    extras.push(h('button', {
+      class: 'ext-chip' + (off ? '' : ' ext-chip-on'),
+      title: off ? 'Loads as the base forme. Click to load as the Mega forme.' : 'Loads as the Mega forme. Click to load as the base forme.',
+      onclick: e => {
+        e.stopPropagation();
+        megaOff[megaKey(team?.id, i)] = !off;
+        localStorage.setItem(MEGA_OFF_KEY, JSON.stringify(megaOff));
+        if (isLoaded) loadIntoPanel(side, kind, team, i);
+        else renderStrips();
+      },
+    }, 'Mega'));
+  }
+  if (kind === 'opponent' && !team) {
+    extras.push(h('button', {
+      class: 'ext-chip ext-chip-remove', title: 'Remove from the opponent team',
+      onclick: e => {
+        e.stopPropagation();
+        opponent.pasted.slots.splice(i, 1);
+        if (loaded.p2 && loaded.p2.kind === 'opponent') loaded.p2 = null;
+        saveOpponent();
+        registerAll();
+        renderStrips();
+      },
+    }, '×'));
+  }
+  return h('div', {class: 'ext-strip-row' + (extras.length ? ' ext-has-chips' : '')},
+    button, extras.length ? h('span', {class: 'ext-strip-chips'}, extras) : null);
+}
+
+function renderMyStrip() {
+  const el = strips.p1;
+  el.textContent = '';
+  const teams = teamsForFormat();
+  const team = myTeam();
+  el.append(h('div', {class: 'ext-strip-head'},
+    h('span', {class: 'ext-strip-title'}, 'My team'),
+    h('a', {class: 'ext-strip-link', href: './teambuilder.html', title: 'Edit teams in the Team Builder'}, 'Edit')));
+  if (!teams.length) {
+    el.append(h('p', {class: 'ext-strip-note'}, `No ${FORMAT_LABEL[Ext.getFormat()]} teams yet. `,
+      h('a', {href: './teambuilder.html'}, 'Build one')));
+    return;
+  }
+  el.append(h('select', {
+    class: 'ext-strip-select', 'aria-label': 'Switch team',
+    onchange: e => { localStorage.setItem(teamKey(Ext.getFormat()), e.target.value); renderStrips(); },
+  }, teams.map(t => {
+    const o = h('option', {value: t.id}, t.name);
+    o.selected = t.id === team.id;
+    return o;
+  })));
+  if (!team.slots.length) el.append(h('p', {class: 'ext-strip-note'}, 'This team is empty.'));
+  el.append(h('div', {class: 'ext-strip-slots'}, team.slots.map((set, i) => slotButton('p1', 'team', team, set, i))));
+  const l = loaded.p1;
+  const canSave = l && l.kind === 'team' && l.modified && store.teams.some(t => t.id === l.teamId);
+  el.append(h('button', {
+    class: 'ext-strip-btn ext-strip-save', disabled: !canSave,
+    title: canSave ? 'Write Pokémon 1 back into its team slot' : 'Load a team Pokémon into Pokémon 1 and change it to save it back',
+    onclick: saveToTeam,
+  }, 'Save to team'));
+}
+
+function renderOpponentStrip() {
+  const el = strips.p2;
+  el.textContent = '';
+  const {team, slots} = opponentSlots();
+  el.append(h('div', {class: 'ext-strip-head'}, h('span', {class: 'ext-strip-title'}, 'Opponent')));
+  const select = h('select', {
+    class: 'ext-strip-select', 'aria-label': 'Opponent team',
+    onchange: e => {
+      const value = e.target.value;
+      opponent.source = value === 'paste' ? 'paste' : 'team';
+      opponent.teamId = value === 'paste' ? null : value;
+      saveOpponent();
+      renderStrips();
+    },
+  }, h('option', {value: 'paste'}, `Pasted / picked (${opponent.pasted.slots.length})`),
+  teamsForFormat().map(t => h('option', {value: t.id}, t.name)));
+  select.value = team ? team.id : 'paste';
+  el.append(select);
+  if (!slots.length) {
+    el.append(h('p', {class: 'ext-strip-note'}, 'Paste their team (PokePaste link or text), or add Pokémon from usage.'));
+  }
+  el.append(h('div', {class: 'ext-strip-slots'}, slots.map((set, i) => slotButton('p2', team ? 'team' : 'opponent', team, set, i))));
+  if (!team) {
+    el.append(h('div', {class: 'ext-strip-actions'},
+      h('button', {class: 'ext-strip-btn', onclick: openPasteDialog}, 'Paste'),
+      h('button', {class: 'ext-strip-btn', disabled: slots.length >= 6, onclick: openUsageDialog}, '+ Usage'),
+      h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: saveOpponentAsTeam}, 'Save as team'),
+      h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: clearOpponent}, 'Clear')));
+  }
+}
+
+function renderStrips() {
+  if (!strips.p1) return;
+  renderMyStrip();
+  renderOpponentStrip();
+}
+
+// ---------------------------------------------------------------- opponent actions
+
+function dialog(title, body, actions) {
+  const d = h('dialog', {class: 'ext-dialog'}, h('h3', null, title), body, h('div', {class: 'ext-dialog-actions'}, actions));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+function openPasteDialog() {
+  const text = h('textarea', {rows: 12, placeholder: 'PokePaste link, or Showdown team text'});
+  const status = h('p', {class: 'ext-dialog-status'});
+  const d = dialog('Paste the opponent\'s team', [text, status], [
+    h('button', {class: 'ext-strip-btn ext-strip-primary', onclick: async () => {
+      const value = text.value.trim();
+      if (!value) return;
+      try {
+        let body = value;
+        let name = 'Opponent';
+        if (pokepasteId(value) && !value.includes('\n')) {
+          status.textContent = 'Fetching from PokePaste…';
+          const paste = await fetchPokepaste(value);
+          body = paste.paste;
+          name = paste.title || name;
+        }
+        const {sets, warnings} = parseTeam(body);
+        if (!sets.length) throw new Error('No Pokémon found in that text.');
+        opponent = {source: 'paste', teamId: null, pasted: {name, slots: sets}};
+        saveOpponent();
+        registerAll();
+        loaded.p2 = null;
+        d.close();
+        renderStrips();
+        toast(`Opponent: ${sets.length} Pokémon.` + (warnings.length ? ` ${warnings.join(' ')}` : ''));
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    }}, 'Use this team'),
+    h('button', {class: 'ext-strip-btn', onclick: () => d.close()}, 'Cancel'),
+  ]);
+  text.focus();
+}
+
+function usageToSet(entry) {
+  const forme = dex.formes[entry.name];
+  const set = emptySet(forme ? forme.base : entry.name);
+  set.item = entry.set.item || '';
+  set.ability = entry.set.ability;
+  set.moves = [...entry.set.moves, '', '', '', ''].slice(0, 4);
+  if (entry.set.sps) {
+    set.nature = entry.set.nature;
+    set.sps = {...entry.set.sps};
+  }
+  return set;
+}
+
+function openUsageDialog() {
+  const search = h('input', {class: 'ext-dialog-search', placeholder: 'Search Pokémon…', autocomplete: 'off'});
+  const list = h('ul', {class: 'ext-usage-list'});
+  const entries = usageList(Ext.getFormat());
+  const render = () => {
+    const q = search.value.trim().toLowerCase();
+    list.textContent = '';
+    for (const e of entries.filter(x => !q || x.name.toLowerCase().includes(q))) {
+      list.append(h('li', null, h('button', {class: 'ext-usage-pick', onclick: () => {
+        opponent.source = 'paste';
+        opponent.teamId = null;
+        opponent.pasted.slots.push(usageToSet(e));
+        saveOpponent();
+        registerAll();
+        renderStrips();
+        if (opponent.pasted.slots.length >= 6) d.close();
+        else toast(`Added ${e.name} (${opponent.pasted.slots.length}/6).`);
+      }}, sprite(e.name), h('span', null, e.name), h('span', {class: 'ext-usage-pct'}, `${Math.round(e.usage * 10) / 10}%`))));
+    }
+  };
+  search.addEventListener('input', render);
+  render();
+  const d = dialog(`Add from ${FORMAT_LABEL[Ext.getFormat()]} usage (Usage Composite sets)`, [search, list],
+    [h('button', {class: 'ext-strip-btn', onclick: () => d.close()}, 'Done')]);
+  search.focus();
+}
+
+function saveOpponentAsTeam() {
+  const team = newTeam(Ext.getFormat(), opponent.pasted.name || 'Opponent');
+  team.slots = structuredClone(opponent.pasted.slots);
+  store.teams.push(team);
+  saveStore(store);
+  registerAll();
+  renderStrips();
+  toast(`Saved as "${team.name}" in the Team Builder.`);
+}
+
+function clearOpponent() {
+  opponent.pasted = {name: 'Opponent', slots: []};
+  if (loaded.p2 && loaded.p2.kind === 'opponent') loaded.p2 = null;
+  saveOpponent();
+  registerAll();
+  renderStrips();
+}
+
+// ---------------------------------------------------------------- start
+
+function mountStrips() {
+  for (const [side, cls] of [['p1', 'ext-strip-left'], ['p2', 'ext-strip-right']]) {
+    strips[side] = h('div', {class: `ext-strip ${cls}`, role: 'region', 'aria-label': side === 'p1' ? 'My team' : 'Opponent team'});
+    $(`#${side} > legend`).after(strips[side]);
+    // Watch for edits in the panel (ignoring the strip itself) to show "modified".
+    let timer = null;
+    $(`#${side}`).on('change keyup', event => {
+      if ($(event.target).closest('.ext-strip').length) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => checkModified(side), 50);
+    });
+  }
+}
+
+loadData().then(() => {
+  registerAll();
+  mountStrips();
+  renderStrips();
+  Ext.onFormatChange(renderStrips);
+  // Edits made in the Team Builder (another tab) show up here right away.
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY) {
+      store = loadStore();
+      registerAll();
+      renderStrips();
+    }
+  });
+}).catch(err => console.error('Champions Calc: could not load team data', err));

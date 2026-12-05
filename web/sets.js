@@ -41,17 +41,40 @@
 		return dex[option.pokemon] && dex[option.pokemon][option.set];
 	}
 
+	// Order within each Pokémon: its name, your team sets, usage set, imported sets, Blank Set.
+	var RANK = {header: 0, team: 1, usage: 2, custom: 3, blank: 4};
+
+	function classify(option) {
+		if (!option.set) return 'header';
+		if (option.set === 'Blank Set') return 'blank';
+		if (option.isCustom) return 'custom';
+		var set = setObject(option);
+		if (!set) return null;
+		// Team builder sets (calc-teams.js): your teams for this format; hidden variants
+		// (a Mega user's base forme, the opponent strip) are only loaded by clicking a strip.
+		if (set.extKind === 'team') return !set.extHidden && set.extFormat === Ext.getFormat() ? 'team' : null;
+		if (set.extKind) return null;
+		return set.extFormat === Ext.getFormat() ? 'usage' : null;
+	}
+
 	function filterOptions(options) {
-		var format = Ext.getFormat();
-		return options.filter(function (option) {
-			if (!option.set || option.set === 'Blank Set' || option.isCustom) return true;
-			var set = setObject(option);
-			if (!set || set.extFormat !== format) return false;
-			// Relabel for display only: `id` keeps the real set name that upstream loads the set by.
-			option.set = Ext.usageSetLabel(set);
-			option.text = option.pokemon + ' (' + option.set + ')';
-			return true;
+		var kept = [];
+		options.forEach(function (option, i) {
+			var kind = classify(option);
+			if (!kind) return;
+			if (kind === 'usage') {
+				// Relabel for display only: `id` keeps the real set name that upstream loads the set by.
+				option.set = Ext.usageSetLabel(setObject(option));
+				option.text = option.pokemon + ' (' + option.set + ')';
+			}
+			kept.push({option: option, rank: RANK[kind], i: i});
 		});
+		// Options come grouped by Pokémon (alphabetically); sort only within each group.
+		kept.sort(function (a, b) {
+			if (a.option.pokemon !== b.option.pokemon) return a.i - b.i;
+			return a.rank - b.rank || a.i - b.i;
+		});
+		return kept.map(function (k) { return k.option; });
 	}
 
 	var upstreamGetSetOptions = window.getSetOptions;
