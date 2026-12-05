@@ -149,8 +149,8 @@ function myMons(team) {
 function buildRows(team) {
   const s = state.settings;
   const rows = [];
-  for (const mon of myMons(team)) {
-    rows.push({mine: true, name: mon.name, title: mon.title, speed: mon.speed,
+  for (const [index, mon] of myMons(team).entries()) {
+    rows.push({mine: true, index, name: mon.name, title: mon.title, speed: mon.speed,
       label: spreadLabel(mon.set.nature, mon.set.sps?.spe || 0), notes: abilityNote(mon.ability, mon.notes)});
   }
   for (const entry of opponents()) {
@@ -181,7 +181,7 @@ function summary(team) {
     const ability = abilityOf(entry.name, entry.set?.ability);
     return finalSpeed(rows[0].stat, s.theirs, {ability});
   });
-  return myMons(team).map(mon => {
+  return myMons(team).map((mon, index) => {
     let before = 0;
     let ties = 0;
     let after = 0;
@@ -190,7 +190,7 @@ function summary(team) {
       else if ((mon.speed > speed) !== s.trickRoom) before++;
       else after++;
     }
-    return {...mon, before, ties, after, total: opp.length};
+    return {...mon, index, before, ties, after, total: opp.length};
   });
 }
 
@@ -273,7 +273,8 @@ function renderSummary(team) {
   if (!rows.length) return null;
   const s = state.settings;
   return h('div', {class: 'tb-col tool-summary'},
-    rows.map(mon => h('div', {class: 'tool-summary-item'},
+    rows.map(mon => h('button', {type: 'button', class: 'tool-summary-item', title: 'Jump to it in the list',
+      onclick: () => jumpTo(mon.index)},
       sprite(mon.name, 'sm'),
       h('div', null,
         h('strong', null, `${mon.title} · ${mon.speed}`),
@@ -282,6 +283,25 @@ function renderSummary(team) {
           `${s.trickRoom ? 'moves after' : 'outsped by'} ${mon.after}`)))),
     h('p', {class: 'tb-small tb-muted tool-summary-note'},
       `Against each of the ${rows[0].total} Pokémon’s most common Speed.`));
+}
+
+/** Scrolls the list to one of my Pokémon's rows and flashes it. */
+function jumpTo(index) {
+  const row = document.getElementById(`speed-mine-${index}`);
+  if (!row) return;
+  row.scrollIntoView({behavior: 'smooth', block: 'center'});
+  row.classList.remove('tool-flash');
+  void row.offsetWidth; // restart the animation when clicked again
+  row.classList.add('tool-flash');
+}
+
+function backToTop() {
+  const button = h('button', {type: 'button', class: 'tool-top', title: 'Back to top',
+    onclick: () => scrollTo({top: 0, behavior: 'smooth'})}, '↑ Top');
+  const sync = () => button.classList.toggle('tool-top-shown', scrollY > 300);
+  addEventListener('scroll', sync, {passive: true});
+  sync();
+  return button;
 }
 
 let listSlot = null;
@@ -314,7 +334,7 @@ function fillList() {
     previous = row.speed;
     const cls = ['tool-row', row.mine ? 'tool-mine' : '', !row.mine && mySpeeds.has(row.speed) ? 'tool-tie' : '',
       sameAsPrevious ? 'tool-same' : ''].join(' ');
-    return h('tr', {class: cls},
+    return h('tr', {class: cls, id: row.mine ? `speed-mine-${row.index}` : null},
       h('td', {class: 'tool-speed'}, sameAsPrevious ? '' : row.speed),
       h('td', {class: 'tool-poke'}, sprite(row.name, 'sm'),
         h('span', null, row.mine ? h('strong', null, row.title) : row.title)),
@@ -332,6 +352,7 @@ function fillList() {
 // ---------------------------------------------------------------- start
 
 applyTheme();
+document.body.append(backToTop());
 loadData().then(() => {
   render();
   window.Ext.onFormatChange(() => render());
