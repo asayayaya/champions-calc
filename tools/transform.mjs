@@ -36,6 +36,12 @@ function header(active) {
 </header>`;
 }
 
+// Same rule as upstream's own head script (localStorage "darkTheme": 'true' | 'false' | '' = follow
+// the system), so our theme matches the calc's from the first paint.
+const THEME_SCRIPT = `<script>(function () { var p = localStorage.getItem('darkTheme');
+    var dark = p === 'true' || (p !== 'false' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('ext-dark', dark); })();</script>`;
+
 function statusScript(status) {
   return `<script type="text/javascript">window.EXT_STATUS = ${JSON.stringify(status)};</script>`;
 }
@@ -58,7 +64,8 @@ function transformCalcPage(html, status, site) {
   html = mustReplace(
     html,
     /<\/head>/,
-    `    <link type="text/css" rel="stylesheet" href="${tag('ext.css')}" />\n</head>`,
+    `    <link type="text/css" rel="stylesheet" href="${tag('ext.css')}" />\n` +
+    `    <link type="text/css" rel="stylesheet" href="${tag('theme.css')}" />\n    ${THEME_SCRIPT}\n</head>`,
     'inject css'
   );
   const scripts = [
@@ -78,6 +85,7 @@ function teamBuilderPage(status, site) {
     .replace('{{STYLES}}', [
       `<link type="text/css" rel="stylesheet" href="${tag('ext.css')}" />`,
       `<link type="text/css" rel="stylesheet" href="${tag('tb/tb.css')}" />`,
+      THEME_SCRIPT,
     ].join('\n    '))
     .replace('{{HEADER}}', header('./teambuilder.html'))
     .replace('{{SCRIPTS}}', [

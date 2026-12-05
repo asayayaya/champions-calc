@@ -11,7 +11,7 @@ header.ext-header {
     text-align: left;
     background: #1f2a44;
     color: #fff;
-    font-family: Verdana, Helvetica, sans-serif;
+    font-family: var(--c-font, "Segoe UI", system-ui, sans-serif);
 }
 .ext-brand, .ext-brand:visited {
     color: #fff;
@@ -102,9 +102,9 @@ header.ext-header {
 }
 .ext-sp-preset {
     padding: 2px 7px;
-    border: 1px solid #8a94a8;
+    border: 1px solid var(--c-border-strong, #8a94a8);
+    background: var(--c-btn, transparent);
     border-radius: 4px;
-    background: transparent;
     color: inherit;
     font-size: 11px;
     cursor: pointer;
@@ -171,16 +171,17 @@ input.sps.ext-over {
         top: 0;
         width: 160px;
         padding: 8px;
-        border: 1px solid rgba(128, 128, 128, 0.35);
-        border-radius: 6px;
-        background: rgba(128, 128, 128, 0.08);
+        border: 1px solid var(--c-border);
+        background: var(--c-panel);
+        border-radius: 10px;
+        box-shadow: var(--c-shadow);
     }
     .ext-strip-left { right: 100%; margin-right: 14px; }
     .ext-strip-right { left: 100%; margin-left: 14px; }
     .ext-strip-slots { display: flex; flex-direction: column; gap: 4px; }
 }
 @media (max-width: 1639px) {
-    .ext-strip { margin-bottom: 8px; padding: 6px; border: 1px dashed rgba(128, 128, 128, 0.4); border-radius: 6px; }
+    .ext-strip { margin-bottom: 8px; padding: 6px; border: 1px dashed var(--c-border-strong); border-radius: 8px; background: var(--c-panel-2); }
     .ext-strip-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
     .ext-strip-item { display: none !important; }
 }
@@ -191,7 +192,7 @@ input.sps.ext-over {
     margin-bottom: 4px;
 }
 .ext-strip-title { font-weight: bold; }
-.ext-strip-link, .ext-strip-note a { color: #63aed1; }
+.ext-strip-link, .ext-strip-note a { color: var(--c-link); }
 .ext-strip-note { margin: 4px 0; font-size: 11px; opacity: 0.8; }
 .ext-strip-select {
     width: 100%;
@@ -206,7 +207,7 @@ input.sps.ext-over {
     width: 100%;
     min-height: 44px;
     padding: 2px 4px;
-    border: 1px solid rgba(128, 128, 128, 0.35);
+    border: 1px solid var(--c-border);
     border-radius: 5px;
     background: transparent;
     color: inherit;
@@ -214,8 +215,8 @@ input.sps.ext-over {
     text-align: left;
     cursor: pointer;
 }
-.ext-strip-slot:hover { background: rgba(59, 91, 219, 0.15); }
-.ext-strip-loaded { border: 2px solid #3b5bdb; background: rgba(59, 91, 219, 0.18); }
+.ext-strip-slot:hover { background: var(--c-hover); }
+.ext-strip-loaded { border: 2px solid var(--c-accent); background: var(--c-hover); }
 .ext-strip-sprite { width: 40px; height: 40px; flex: 0 0 40px; object-fit: contain; image-rendering: pixelated; }
 .ext-strip-text { display: flex; flex-direction: column; min-width: 0; }
 .ext-strip-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -240,7 +241,7 @@ input.sps.ext-over {
 }
 .ext-chip {
     padding: 0 4px;
-    border: 1px solid rgba(128, 128, 128, 0.6);
+    border: 1px solid var(--c-border-strong);
     border-radius: 6px;
     background: transparent;
     color: inherit;
@@ -254,7 +255,7 @@ input.sps.ext-over {
 .ext-strip-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .ext-strip-btn {
     padding: 3px 8px;
-    border: 1px solid rgba(128, 128, 128, 0.6);
+    border: 1px solid var(--c-border-strong);
     border-radius: 4px;
     background: transparent;
     color: inherit;
@@ -270,14 +271,13 @@ input.sps.ext-over {
 .ext-dialog {
     width: min(560px, 90vw);
     padding: 16px;
-    border: 1px solid rgba(128, 128, 128, 0.5);
+    border: 1px solid var(--c-border);
     border-radius: 10px;
-    background: #fff;
-    color: #1d2433;
+    background: var(--c-panel);
+    color: var(--c-text);
     font-size: 13px;
     text-align: left;
 }
-body.dark-theme .ext-dialog { background: #222; color: #e4e4e4; }
 .ext-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .ext-dialog h3 { margin: 0 0 10px; font-size: 15px; }
 .ext-dialog textarea, .ext-dialog-search {
@@ -304,7 +304,7 @@ body.dark-theme .ext-dialog { background: #222; color: #e4e4e4; }
     text-align: left;
     cursor: pointer;
 }
-.ext-usage-pick:hover { background: rgba(59, 91, 219, 0.15); }
+.ext-usage-pick:hover { background: var(--c-hover); }
 .ext-usage-pick span:nth-child(2) { flex: 1; }
 .ext-usage-pct { opacity: 0.7; font-size: 11px; }
 .ext-toast {

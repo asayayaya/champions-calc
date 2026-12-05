@@ -1,0 +1,251 @@
+/* Champions Calc theme: a flatter, calmer skin over the Smogon calc, sharing the team builder's
+ * palette. Loaded after all of upstream's stylesheets (including its dark theme), so same-specificity
+ * rules here win. Only colors, borders, radii and fonts change: no widths, so upstream's layout
+ * (panels sized in em, floated side by side) stays intact.
+ *
+ * Light by default; html.ext-dark when the calc's own dark theme is on (set by a tiny head script
+ * and kept in sync by ext.js). */
+
+:root {
+    --c-font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --c-bg: #f4f6fb;
+    --c-panel: #ffffff;
+    --c-panel-2: #f7f8fc;
+    --c-input: #ffffff;
+    --c-btn: #f1f3f9;
+    --c-border: #dde2ee;
+    --c-border-strong: #c3cad9;
+    --c-text: #1d2433;
+    --c-muted: #667085;
+    --c-accent: #3b5bdb;
+    --c-accent-text: #ffffff;
+    --c-hover: #e7ecff;
+    --c-ring: rgba(59, 91, 219, 0.25);
+    --c-link: #3b5bdb;
+    --c-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+html.ext-dark {
+    --c-bg: #16181d;
+    --c-panel: #1f2229;
+    --c-panel-2: #23262e;
+    --c-input: #16181d;
+    --c-btn: #2a2e38;
+    --c-border: #30353f;
+    --c-border-strong: #424957;
+    --c-text: #e4e6eb;
+    --c-muted: #9aa3b5;
+    --c-accent: #4c6ef5;
+    --c-hover: #2c3242;
+    --c-ring: rgba(76, 110, 245, 0.35);
+    --c-link: #8ea2ff;
+    --c-shadow: none;
+}
+
+/* ---- page ---- */
+html, body {
+    background: var(--c-bg);
+    color: var(--c-text);
+    font-family: var(--c-font);
+}
+body {
+    background: var(--c-bg);
+}
+a, a:visited, a.links-lighten, a.links-lighten:visited {
+    color: var(--c-link);
+}
+label:not(.btn) {
+    color: inherit;
+}
+hr {
+    border: 0;
+    border-top: 1px solid var(--c-border);
+}
+/* Our header already names the site. */
+.main-title-text {
+    display: none;
+}
+.credits {
+    color: var(--c-muted);
+    font-size: 11px;
+}
+
+/* ---- form controls ---- */
+input:not([type="radio"]):not([type="checkbox"]), textarea {
+    background: var(--c-input);
+    color: var(--c-text);
+    border: 1px solid var(--c-border-strong);
+    border-radius: 5px;
+    font-family: inherit;
+}
+select {
+    background: var(--c-input);
+    color: var(--c-text);
+    border: 1px solid var(--c-border-strong);
+    border-radius: 5px;
+    box-shadow: none;
+    text-shadow: none;
+    font-family: inherit;
+    padding: 1px 3px;
+}
+select:hover {
+    border-color: var(--c-accent);
+}
+input:not([type="radio"]):not([type="checkbox"]):focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 2px var(--c-ring);
+}
+
+/* select2 (the Pokémon and move search boxes) */
+.select2-container .select2-choice,
+select, .select2-container .select2-choice {
+    background: var(--c-input);
+    background-image: none;
+    color: var(--c-text);
+    border: 1px solid var(--c-border-strong);
+    border-radius: 6px;
+    box-shadow: none;
+    text-shadow: none;
+    filter: none;
+}
+.select2-container .select2-choice:hover {
+    border-color: var(--c-accent);
+}
+.select2-container-active .select2-choice,
+.select2-container-active .select2-choice:hover,
+.select2-dropdown-open .select2-choice {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 2px var(--c-ring);
+    background: var(--c-input);
+    background-image: none;
+}
+.select2-container .select2-choice .select2-arrow {
+    background: none;
+    background-image: none;
+    border-left: 0;
+    filter: none;
+}
+.select2-drop, .select2-drop.select2-drop-above, .select2-drop-active {
+    background: var(--c-panel);
+    color: var(--c-text);
+    border-color: var(--c-accent);
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.18);
+}
+.select2-results {
+    color: var(--c-text);
+}
+.select2-results .select2-highlighted {
+    background: var(--c-accent);
+    color: var(--c-accent-text);
+}
+.select2-results .select2-no-results, .select2-no-results {
+    background: var(--c-panel);
+    color: var(--c-muted);
+}
+.select2-search input, input.select2-input {
+    background-color: var(--c-input);
+    color: var(--c-text);
+    border: 1px solid var(--c-border-strong);
+    border-radius: 5px;
+}
+
+/* ---- buttons (upstream's radio/checkbox labels) ---- */
+.btn,
+.btn:hover,
+.btn:focus,
+.visually-hidden:focus + .btn {
+    box-shadow: none;
+    text-shadow: none;
+    font-family: inherit;
+}
+.btn {
+    background: var(--c-btn);
+    border: 1px solid var(--c-border-strong);
+    color: var(--c-text);
+}
+.btn:hover,
+.btn:focus,
+.visually-hidden:focus + .btn {
+    background: var(--c-hover);
+    border-color: var(--c-accent);
+    color: var(--c-text);
+}
+.visually-hidden:checked + .btn,
+.visually-hidden:checked + .btn:hover,
+.visually-hidden[type=radio]:checked + .btn,
+.visually-hidden[type=radio]:checked + .btn:hover,
+.visually-hidden[type=checkbox]:checked + .btn:active {
+    background: var(--c-accent);
+    border-color: var(--c-accent);
+    color: var(--c-accent-text);
+    box-shadow: none;
+    font-weight: 600;
+}
+.visually-hidden:disabled + .btn {
+    color: var(--c-muted);
+    opacity: 0.6;
+}
+.visually-hidden:focus-visible + .btn {
+    outline: 2px solid var(--c-ring);
+    outline-offset: 1px;
+}
+
+/* ---- panels ---- */
+fieldset {
+    background: var(--c-panel);
+    border: 1px solid var(--c-border);
+    border-radius: 10px;
+    box-shadow: var(--c-shadow);
+}
+legend {
+    padding: 0 8px;
+    color: var(--c-text);
+    font-weight: 600;
+    font-size: 1.05em;
+}
+.poke-info thead th, .poke-info .totalsps th {
+    color: var(--c-muted);
+    font-weight: 600;
+}
+.poke-info .total, .poke-info .totalMod, .poke-info .sps, .max-hp {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- results ---- */
+.move-result-group {
+    box-sizing: border-box;
+    padding: 10px 14px;
+    background: var(--c-panel);
+    border: 1px solid var(--c-border);
+    border-radius: 10px;
+    box-shadow: var(--c-shadow);
+}
+.result-move-header {
+    color: var(--c-muted);
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+.move-result-subgroup span[id^="resultDamage"] {
+    font-variant-numeric: tabular-nums;
+}
+.main-result-group {
+    padding: 10px 14px;
+    background: var(--c-panel);
+    border: 1px solid var(--c-border);
+    border-left: 4px solid var(--c-accent);
+    border-radius: 8px;
+    box-shadow: var(--c-shadow);
+}
+.big-text {
+    margin: 0 0 4px;
+    font-size: 1.2em;
+    font-weight: 600;
+}
+#damageValues summary {
+    color: var(--c-muted);
+    cursor: pointer;
+}
+#tooltipText {
+    background: var(--c-text);
+    color: var(--c-bg);
+}

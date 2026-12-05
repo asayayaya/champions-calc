@@ -34,7 +34,7 @@ body.ext-tb-page {
     margin: 0;
     background: var(--tb-bg);
     color: var(--tb-text);
-    font-family: Verdana, Helvetica, sans-serif;
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     font-size: 13px;
 }
 .tb { padding: 0 16px 40px; }

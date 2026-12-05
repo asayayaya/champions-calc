@@ -98,6 +98,18 @@
 		}
 	}
 
+	// ---- Theme: follow the calc's own dark-theme setting (the menu at the bottom of the calc) ----
+	function syncTheme() {
+		var sheet = document.getElementById('dark-theme-styles');
+		var pref = localStorage.getItem('darkTheme');
+		var dark = sheet ? !sheet.disabled :
+			pref === 'true' || (pref !== 'false' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+		document.documentElement.classList.toggle('ext-dark', dark);
+	}
+	var themeToggle = document.getElementById('dark-theme-toggle');
+	if (themeToggle) themeToggle.addEventListener('change', function () { setTimeout(syncTheme, 0); });
+	syncTheme();
+
 	renderFormatToggle();
 	if (Ext.status) renderStatus(Ext.status);
 
