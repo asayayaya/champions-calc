@@ -54,7 +54,11 @@ function combatant(name, label, set) {
   const moves = (set.moves || []).filter(Boolean);
   const stat = calcStat('spe', baseStats(name).spe, sps.spe || 0, set.nature || 'Hardy');
   const speed = set.item === 'Choice Scarf' ? Math.floor(stat * 1.5) : stat;
-  const make = engineName => {
+  const make = name => {
+    // Cosmetic formes the engine doesn't list (Vivillon-Icy Snow...) fight as their species.
+    let engineName = name;
+    while (!gen.species.get(engine.toID ? engine.toID(engineName) : engineName.toLowerCase().replace(/[^a-z0-9]/g, '')) &&
+      engineName.lastIndexOf('-') > 0) engineName = engineName.slice(0, engineName.lastIndexOf('-'));
     try {
       return new engine.Pokemon(gen, engineName, {level: 50, ability, item, nature: set.nature || 'Hardy', evs, moves});
     } catch (e) {

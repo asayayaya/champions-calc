@@ -30,6 +30,8 @@
   - **實作細節：**
     - Limitless 很多當前 regulation 的比賽標成 "CUSTOM" 或沒有標示，所以依序用格式標籤、比賽名稱判斷。兩者都沒寫的話，至少 10% 的隊伍用了本 regulation 才開放的寶可夢或道具，才算當前 regulation。
     - 每個 set 至少要 2 支隊伍用過才列出。
+    - 比賽名稱寫明是 Scarlet/Violet（SV、Regulation I 這類單字母 regulation）的不算。
+    - 每天最多向 Limitless 抓 80 場比賽的隊伍表；已快取的不算在內，30 天內的合格比賽全部計入。
     - 已結束比賽的隊伍表會快取在 GitHub Actions，每天只抓新的比賽。
     - Limitless 抓不到的話，那天就只顯示合成 set，不會讓整個更新失敗。
     - calc 裡的標示是 `Incineroar (Tournament #1 · 32 teams · SP estimate)`，team builder 裡可以展開看是哪些比賽。
@@ -43,7 +45,10 @@
   - Smogon 每月 1 號左右才發布上個月的數據，所以新 regulation 頭一個月沒有 SP 數據：沿用上一個 regulation 的分配，並標示 "SPs from Reg X ladder"；新加入的寶可夢則標 "no SP data"。
   - Pikalytics 把 Mega 用戶併入原形態，所以拆開：持有某個 Mega Stone 至少 20% 的，各自成為一個 Mega set；不帶 Mega Stone 的也至少 20%，才保留原形態的 set。
 - **換 regulation 的空窗期：** 沿用上一個 regulation 在新規則下仍合法的 set，標示 "from Reg X"。
-- **合法清單：** 每天從 Showdown 的 Champions 數據生成。
+- **合法清單：** 每天從 Showdown 的 Champions 數據生成。Mega 對應從 Mega Stone 的數據取（一顆石頭可對應多個形態，例如 Floette-Eternal → Floette-Mega、三種 Tatsugiri 各自的 Mega）。
+- **換 regulation 時** 記下真正的上一個 regulation 和它的 Showdown 格式（新系列如 N-A 無法從名字推算上一個）。
+- 合成 set 在 Pikalytics 缺某一欄（招式、道具或特性）時，那一欄改用 Smogon 的。Smogon 的 1% 使用率門檻只決定誰有合成 set，比賽 set 補 SP 時仍可查低於 1% 的寶可夢。
+- SP 來自上一個 regulation 天梯的，calc dropdown 也標 "SPs from Reg X"。
 - 上游的 Smogon 分析 set、舊 regulation 的 set、上游自己的 usage set 全部隱藏，改用我們自己生成的數據。
 
 ## Calc
@@ -54,7 +59,7 @@
   - 選項有 HP/Def、HP/SpD、Atk/Spe、SpA/Spe、HP/Atk、HP/SpA、Reset。
   - 按下去會覆蓋整個 SP 分配：兩項各 32 點，剩下 2 點固定放（HP/Def 放 SpD，HP/SpD 放 Def，Atk/Spe 和 SpA/Spe 放 HP，HP/Atk 放 Def，HP/SpA 放 SpD）。
   - 不改 nature。
-  - 另外加上 66 點總上限檢查：Total 顯示「x / 66」和剩餘點數，超過時變紅；單項超過 32 的輸入框也標紅。只警告，不阻止輸入。
+  - 另外加上 66 點總上限檢查：Total 顯示「x / 66」和剩餘點數，超過時變紅；單項超過 32 的輸入框也標紅。只警告，不阻止輸入。（上游 calc 本身會把手動輸入的單項 SP 限制在 32，所以單項標紅只會出現在載入的 set 上。）
 - **左邊 strip：** 我的隊伍 6 格，點一下載入左邊。Switch team 的 dropdown 只列出當前格式的隊伍。
 - **右邊 strip：** 對手隊伍。可以貼 pokepaste 網址或文字、選已存的隊伍，或者逐隻從 usage set 選。點一下載入右邊。貼上的隊伍會記住到下次打開，另外有 "Save as team" 按鈕。
 - **Mega：** 帶 Mega Stone 的寶可夢直接載入 Mega 形態，格子上有開關可以切回原形態。usage set 也一樣。
@@ -64,7 +69,12 @@
   - 螢幕寬度至少 1640px 時，strip 是面板兩側的直排；較窄時，自動變成面板頂部的一行。
   - 對手 strip 的來源可以是「貼上或挑選的隊伍」（存在瀏覽器，下次打開還在），也可以是任何一支已存的同格式隊伍。對手 strip 上的修改不會寫回任何隊伍。
   - Save to team 保留隊伍原本的招式順序（calc 面板可能用不同順序顯示），新招式放進被替換掉的位置。
-  - 在另一個分頁用 team builder 修改隊伍，calc 分頁會即時更新。
+  - 在另一個分頁用 team builder 修改隊伍，calc 分頁會即時更新；反過來也一樣（team builder 收到別的分頁的修改後，用最新的資料繼續編輯，不會用舊資料覆蓋）。如果載入到 calc 的那一格在別的分頁被改了，Save to team 會拒絕寫回。
+  - 從搜尋 dropdown 選自己隊伍的 set，和從 strip 點一樣算「已載入」，改了也能 Save to team。
+  - 隊名在 dropdown 裡只保留一般字元（去掉括號、< > & 引號），同名隊伍自動加 #2、#3。
+  - Mega 以 Mega 特性載入；只改了別的欄位就 Save to team 時，保留隊伍原本的（原形態）特性。
+  - 對手 strip 選了已存的隊伍後切換格式，若該隊不是新格式的就改回顯示貼上的隊伍。
+  - calc 不認識的外觀形態（Vivillon-Icy Snow、Alcremie-Ruby-Cream 等）以原種載入。
 
 ## Team builder（Showdown 式版面）
 - **版面：** 左邊是隊伍列表，中間 6 格，右邊是 usage set 列表（每個寶可夢最多 3 個真實 set 加 1 個合成 set）。按 Apply 會覆蓋整格，可以 Undo。

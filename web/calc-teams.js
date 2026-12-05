@@ -77,6 +77,18 @@ function saveOpponent() {
   localStorage.setItem(OPPONENT_KEY, JSON.stringify(opponent));
 }
 
+/** The pasted opponent's "Mega" switches are per slot: clear them (new roster) or shift them (slot removed). */
+function shiftOpponentMegaOff(removed = null) {
+  const next = {};
+  for (const [key, value] of Object.entries(megaOff)) {
+    const m = /^opponent:(\d+)$/.exec(key);
+    if (!m) next[key] = value;
+    else if (removed != null && Number(m[1]) !== removed) next[`opponent:${Number(m[1]) > removed ? Number(m[1]) - 1 : m[1]}`] = value;
+  }
+  megaOff = next;
+  localStorage.setItem(MEGA_OFF_KEY, JSON.stringify(megaOff));
+}
+
 function teamsForFormat() {
   return store.teams.filter(t => t.format === Ext.getFormat());
 }
@@ -90,7 +102,7 @@ function myTeam() {
 function opponentSlots() {
   if (opponent.source === 'team') {
     const team = store.teams.find(t => t.id === opponent.teamId);
-    if (team) return {team, slots: team.slots};
+    if (team && team.format === Ext.getFormat()) return {team, slots: team.slots};
   }
   return {team: null, slots: opponent.pasted.slots};
 }
@@ -103,14 +115,18 @@ function toCalcSet(set, ability, extra) {
   return {level: 50, ability, item: set.item, nature: set.nature, moves: set.moves.filter(Boolean), sps, ...extra};
 }
 
-// Set names must be unique per Pokémon across teams, and can't be parsed wrongly by upstream.
+// Set names must be unique per Pokémon across teams, and can't be parsed wrongly by upstream. Upstream's
+// search dropdown shows set names as HTML, so a team name (e.g. a PokePaste title) keeps only plain
+// characters.
 function teamLabels() {
-  const seen = {};
+  const used = new Set();
   const labels = {};
   for (const team of store.teams) {
-    const base = (team.name || 'Untitled team').replace(/[()]/g, '');
-    seen[base] = (seen[base] || 0) + 1;
-    labels[team.id] = seen[base] > 1 ? `${base} #${seen[base]}` : base;
+    const base = (team.name || '').replace(/[()<>&"'`]/g, '').trim() || 'Untitled team';
+    let label = base;
+    for (let n = 2; used.has(label); n++) label = `${base} #${n}`;
+    used.add(label);
+    labels[team.id] = label;
   }
   return labels;
 }
@@ -146,7 +162,7 @@ function registerAll() {
     team.slots.forEach((set, i) => registerSet(set, teamSetName(labels, team, i),
       {extKind: 'team', extFormat: team.format, extTeamId: team.id, extSlot: i}));
   }
-  opponent.pasted.slots.forEach((set, i) => registerSet(set, `Opponent · ${i + 1}`, {extKind: 'opponent'}));
+  opponent.pasted.slots.forEach((set, i) => registerSet(set, `Opponent · ${i + 1}`, {extKind: 'opponent', extSlot: i}));
 }
 
 function teamSetName(labels, team, i) {
@@ -193,7 +209,7 @@ function loadIntoPanel(side, kind, team, i) {
   // select2 3.4: data(obj, true) sets the value and label, then fires "change" for upstream's
   // set loader. (A plain .val().change() would make select2 reset the label to its default.)
   $(`#${side} input.set-selector`).select2('data', {id, text: id, pokemon: species, set: name}, true);
-  loaded[side] = {kind, teamId: team?.id || null, slot: i, id, snapshot: null, modified: false};
+  loaded[side] = {kind, teamId: team?.id || null, slot: i, id, source: JSON.stringify(set), snapshot: null, modified: false};
   // Upstream fills the panel synchronously; take the snapshot once any follow-up events settle.
   setTimeout(() => {
     if (loaded[side] && loaded[side].id === id) loaded[side].snapshot = readPanel(side);
@@ -201,12 +217,26 @@ function loadIntoPanel(side, kind, team, i) {
   }, 0);
 }
 
+/** A team or opponent set picked from the search dropdown counts as loaded from its slot. */
+function trackPicked(side) {
+  const data = $(`#${side} input.set-selector`).select2('data');
+  const calcSet = data && SETDEX_CHAMPIONS[data.pokemon]?.[data.set];
+  const kind = calcSet?.extKind;
+  if (!kind || calcSet.extSlot == null) return null;
+  const team = kind === 'team' ? store.teams.find(t => t.id === calcSet.extTeamId) : null;
+  const set = kind === 'team' ? team?.slots[calcSet.extSlot] : opponent.pasted.slots[calcSet.extSlot];
+  if (!set) return null;
+  return {kind, teamId: team?.id || null, slot: calcSet.extSlot, id: data.id, source: JSON.stringify(set),
+    snapshot: readPanel(side), modified: false};
+}
+
 function checkModified(side) {
   const l = loaded[side];
-  if (!l || !l.snapshot) return;
-  if ($(`#${side} input.set-selector`).val() !== l.id) {
-    loaded[side] = null; // a different set was picked from the search
-  } else {
+  const id = $(`#${side} input.set-selector`).val();
+  if (!l || l.id !== id) {
+    if (l && !l.snapshot) return; // still loading from a strip
+    loaded[side] = trackPicked(side); // a different set was picked from the search
+  } else if (l.snapshot) {
     l.modified = readPanel(side) !== l.snapshot;
   }
   renderStrips();
@@ -217,6 +247,13 @@ function saveToTeam() {
   const l = loaded.p1;
   const team = l && store.teams.find(t => t.id === l.teamId);
   if (!team || !team.slots[l.slot]) return;
+  if (JSON.stringify(team.slots[l.slot]) !== l.source) {
+    // Changed elsewhere (e.g. the Team Builder in another tab) since it was loaded here.
+    loaded.p1 = null;
+    renderStrips();
+    toast(`${team.name} slot ${l.slot + 1} was changed in another tab, so this wasn’t saved. Load it again to edit it.`);
+    return;
+  }
   const $p = $('#p1');
   const old = team.slots[l.slot];
   const id = $p.find('input.set-selector').val();
@@ -235,10 +272,14 @@ function saveToTeam() {
   const kept = old.moves.map(move => (panelMoves.includes(move) ? move : null));
   const added = panelMoves.filter(move => !kept.includes(move));
   set.moves = kept.map(move => move || added.shift() || '');
+  // A Mega loads with the Mega's ability; if that's what the panel still shows, keep the stored ability.
+  const megaAbility = dex.formes[battleForme(set)]?.ability;
+  if (old.species === set.species && megaAbility && set.ability === megaAbility && old.ability) set.ability = old.ability;
   if (!allowedAbilities(set).includes(set.ability)) set.ability = old.species === set.species ? old.ability : set.ability;
   team.slots[l.slot] = set;
   touch(team);
   saveStore(store);
+  l.source = JSON.stringify(set);
   registerAll();
   const species = calcSpecies(set, team.id, l.slot);
   const name = setNameFor('team', team, l.slot);
@@ -289,6 +330,7 @@ function slotButton(side, kind, team, set, i) {
       onclick: e => {
         e.stopPropagation();
         opponent.pasted.slots.splice(i, 1);
+        shiftOpponentMegaOff(i);
         if (loaded.p2 && loaded.p2.kind === 'opponent') loaded.p2 = null;
         saveOpponent();
         registerAll();
@@ -395,9 +437,11 @@ function openPasteDialog() {
           body = paste.paste;
           name = paste.title || name;
         }
+        if (!d.open) return; // cancelled while fetching
         const {sets, warnings} = parseTeam(body);
         if (!sets.length) throw new Error('No Pokémon found in that text.');
         opponent = {source: 'paste', teamId: null, pasted: {name, slots: sets}};
+        shiftOpponentMegaOff();
         saveOpponent();
         registerAll();
         loaded.p2 = null;
@@ -465,6 +509,7 @@ function saveOpponentAsTeam() {
 
 function clearOpponent() {
   opponent.pasted = {name: 'Opponent', slots: []};
+  shiftOpponentMegaOff();
   if (loaded.p2 && loaded.p2.kind === 'opponent') loaded.p2 = null;
   saveOpponent();
   registerAll();
@@ -530,6 +575,11 @@ loadData().then(() => {
   window.addEventListener('storage', event => {
     if (event.key === STORAGE_KEY) {
       store = loadStore();
+      for (const side of ['p1', 'p2']) {
+        const l = loaded[side];
+        const team = l && l.kind === 'team' && store.teams.find(t => t.id === l.teamId);
+        if (l && l.kind === 'team' && (!team || JSON.stringify(team.slots[l.slot]) !== l.source)) loaded[side] = null;
+      }
       registerAll();
       renderStrips();
     }

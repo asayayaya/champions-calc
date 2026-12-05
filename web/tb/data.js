@@ -43,9 +43,8 @@ export function resolveSpecies(name) {
 
 /** The battle forme a team slot turns into: its Mega forme if it holds its Mega Stone. */
 export function battleForme(set) {
-  const stone = set.item && dex.items[set.item];
-  const forme = stone && stone.megaStone && dex.formes[stone.megaStone];
-  return forme && forme.base === set.species ? stone.megaStone : set.species;
+  const mega = set.item && dex.items[set.item]?.megaStone?.[set.species];
+  return mega && dex.formes[mega] ? mega : set.species;
 }
 
 export function speciesInfo(name) {

@@ -22,13 +22,16 @@ function formatIds(regulation, vgcYear) {
 
 export function regulationInfo() {
   const state = readJson(path.join(ROOT, 'state', 'regulation.json'));
-  const vgcYear = /VGC (\d{4})/.exec(state.showdownFormat)?.[1] || '2026';
-  const previous = previousRegulation(state.regulation);
+  const yearOf = name => /VGC (\d{4})/.exec(name || '')?.[1];
+  const vgcYear = yearOf(state.showdownFormat) || '2026';
+  // Recorded by regulation-check.mjs when the regulation changes; older state files only have a guess.
+  const previous = state.previous || previousRegulation(state.regulation);
+  const previousYear = yearOf(state.previousShowdownFormat) || vgcYear;
   return {
     regulation: state.regulation,
     since: state.since,
     formats: formatIds(state.regulation, vgcYear),
     previous,
-    previousFormats: previous ? formatIds(previous, vgcYear) : null,
+    previousFormats: previous ? formatIds(previous, previousYear) : null,
   };
 }

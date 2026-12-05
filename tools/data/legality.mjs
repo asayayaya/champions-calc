@@ -53,7 +53,8 @@ export function buildDex(sim, formatIds) {
       .map(([f]) => f);
     if (!formats.length) continue;
     out.items[item.name] = {desc: item.shortDesc || item.desc || '', formats};
-    if (item.megaStone) out.items[item.name].megaStone = Object.values(item.megaStone)[0];
+    // {base species: Mega forme}; one stone can serve several formes (Tatsugirinite: all three Tatsugiri).
+    if (item.megaStone) out.items[item.name].megaStone = {...item.megaStone};
   }
 
   for (const ability of dex.abilities.all()) {
@@ -83,17 +84,22 @@ export function buildDex(sim, formatIds) {
     };
     if (species.requiredItem) entry.requiredItem = species.requiredItem;
 
-    // Mega Evolutions: battle-only formes reached by holding a legal Mega Stone.
-    for (const formeName of species.otherFormes || []) {
-      const forme = dex.species.get(formeName);
-      if (!forme.isMega || !forme.requiredItem || !out.items[forme.requiredItem]) continue;
+    out.species[species.name] = entry;
+  }
+
+  // Mega Evolutions: battle-only formes reached by holding a legal Mega Stone, taken from the stones
+  // (a forme's own otherFormes misses e.g. Floette-Eternal -> Floette-Mega).
+  for (const [itemName, item] of Object.entries(out.items)) {
+    for (const [baseName, megaName] of Object.entries(item.megaStone || {})) {
+      const forme = dex.species.get(megaName);
+      const entry = out.species[baseName];
+      if (!entry || !forme.exists || !forme.isMega) continue;
       out.formes[forme.name] = {
-        base: species.name, item: forme.requiredItem, types: forme.types, stats: stats(forme),
+        base: baseName, item: itemName, types: forme.types, stats: stats(forme),
         ability: forme.abilities[0], sprite: forme.spriteid,
       };
       (entry.megas ||= []).push(forme.name);
     }
-    out.species[species.name] = entry;
   }
 
   return {dex: out, rejected};

@@ -19,9 +19,18 @@
 
 	// Pokémon whose plain name the calc can't load: it only knows their formes. Our sets go under the
 	// forme the calc starts on (the panel's Forme menu still switches to the others).
+	// Cosmetic formes the calc doesn't list (Vivillon-Icy Snow, Alcremie-Ruby-Cream...) load as the
+	// species they're cosmetic for: drop "-Part"s from the end until the calc knows the name.
 	var CALC_NAMES = {Aegislash: 'Aegislash-Shield'};
+	function calcKnows(name) {
+		var species = window.calc && calc.SPECIES && calc.SPECIES[0];
+		return !species || !!species[name];
+	}
 	Ext.calcName = function (species) {
-		return CALC_NAMES[species] || species;
+		if (CALC_NAMES[species]) return CALC_NAMES[species];
+		var name = species;
+		while (!calcKnows(name) && name.lastIndexOf('-') > 0) name = name.slice(0, name.lastIndexOf('-'));
+		return calcKnows(name) ? name : species;
 	};
 
 	function currentRegulation() {
@@ -57,8 +66,11 @@
 			label = 'Usage Composite · ' + Math.round(set.extUsage) + '%';
 		}
 		if (set.extRegulation !== currentRegulation()) label += ' · from Reg ' + set.extRegulation;
+		// SPs from an older regulation's ladder (the new one has no Smogon stats yet) say so.
+		var oldSps = set.extSpreadFrom && set.extSpreadFrom !== set.extRegulation ? ' from Reg ' + set.extSpreadFrom : '';
 		if (set.extNoSpread) label += ' · no SP data';
-		else if (set.extReal) label += ' · SP estimate';
+		else if (set.extReal) label += ' · SP estimate' + oldSps;
+		else if (oldSps) label += ' · SPs' + oldSps;
 		return label;
 	};
 

@@ -98,10 +98,11 @@ async function fetchSmogonUncached(formatId, dex) {
       cutoff = 1500;
       chaos = (await get(`${SMOGON}${month}/chaos/${formatId}-1500.json`, 'json')) || chaos;
     }
+    // Everything, even below MIN_USAGE: tournament sets still look up their spreads here. The cutoff
+    // applies to which Pokémon get a Usage Composite set (buildUsage).
     const pokemon = {};
     for (const [name, d] of Object.entries(chaos.data)) {
       const usage = d.usage * 100;
-      if (usage < MIN_USAGE) continue;
       const count = Object.values(d.Abilities).reduce((a, b) => a + b, 0) || 1;
       const ranked = (weights, resolve) => Object.entries(weights)
         .map(([id, w]) => [resolve(id), (w / count) * 100])
@@ -179,8 +180,8 @@ function splitMegas(pokemon, ourDex) {
   for (const [name, lists] of Object.entries(pokemon)) {
     let rest = 100;
     for (const [item, pct] of lists.items) {
-      const forme = ourDex.items[item]?.megaStone;
-      if (!forme || ourDex.formes[forme]?.base !== name) continue;
+      const forme = ourDex.items[item]?.megaStone?.[name];
+      if (!forme || !ourDex.formes[forme]) continue;
       rest -= pct;
       if (pct >= MEGA_SPLIT_MIN) out[forme] = {...lists, usage: lists.usage * pct / 100};
     }
@@ -193,6 +194,19 @@ function splitMegas(pokemon, ourDex) {
     }
   }
   for (const [name, lists] of Object.entries(out)) if (lists.usage < MIN_USAGE) delete out[name];
+  return out;
+}
+
+/** Pikalytics' lists, with Smogon's for any list Pikalytics came back without (e.g. its page changed). */
+function mergeLists(name, pika, smogon) {
+  if (!pika) return smogon;
+  const out = {...pika};
+  for (const key of ['moves', 'items', 'abilities']) {
+    if (!pika[key]?.length && smogon?.[key]?.length) {
+      console.warn(`WARNING: Pikalytics has no ${key} for ${name}; using Smogon's`);
+      out[key] = smogon[key];
+    }
+  }
   return out;
 }
 
@@ -217,10 +231,10 @@ export async function buildUsage(sim, ourDex, info) {
     const pokemon = {};
     const names = new Set([
       ...Object.keys(pika?.pokemon || {}),
-      ...Object.keys(current?.pokemon || {}),
+      ...Object.entries(current?.pokemon || {}).filter(([, l]) => l.usage >= MIN_USAGE).map(([n]) => n),
     ]);
     for (const name of names) {
-      const lists = pika?.pokemon[name] || current.pokemon[name];
+      const lists = mergeLists(name, pika?.pokemon[name], current?.pokemon[name]);
       const spreadRows = current?.pokemon[name]?.spreads || previous?.pokemon[name]?.spreads || [];
       const spreadFrom = current?.pokemon[name]?.spreads ? info.regulation :
         previous?.pokemon[name]?.spreads ? info.previous : null;
@@ -238,7 +252,7 @@ export async function buildUsage(sim, ourDex, info) {
     }
     // Gap: Pokémon with no current-regulation data yet keep last regulation's set, if still legal.
     for (const [name, lists] of Object.entries(previous?.pokemon || {})) {
-      if (pokemon[name]) continue;
+      if (pokemon[name] || lists.usage < MIN_USAGE) continue;
       const set = composite(name, lists, parseSpread(lists.spreads[0]?.[0]), ourDex, format);
       if (!set) continue;
       pokemon[name] = {

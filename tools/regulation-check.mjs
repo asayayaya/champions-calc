@@ -28,6 +28,10 @@ if (state.regulation === latest.regulation) {
     regulation: latest.regulation,
     since: new Date().toISOString().slice(0, 10),
     showdownFormat: latest.name,
+    // The regulation it replaces, as it really was (a new series like N-A can't be guessed from its name,
+    // and the previous VGC format can be from another year).
+    previous: state.regulation,
+    previousShowdownFormat: state.showdownFormat,
   };
   fs.writeFileSync(STATE, JSON.stringify(next, null, 2) + '\n');
   console.log(`NEW REGULATION: Reg ${state.regulation} -> Reg ${next.regulation} (first seen ${next.since})`);

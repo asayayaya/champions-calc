@@ -5,9 +5,8 @@ import {FORMAT_LABEL, MAX_STAT_SP, MAX_TOTAL_SP, STATS, STAT_LABEL, dex} from '.
 
 /** The Mega forme this set turns into (it holds its own Mega Stone), or null. */
 export function megaForme(set) {
-  const stone = set.item && dex.items[set.item];
-  const forme = stone && stone.megaStone && dex.formes[stone.megaStone];
-  return forme && forme.base === set.species ? forme : null;
+  const mega = set.item && dex.items[set.item]?.megaStone?.[set.species];
+  return (mega && dex.formes[mega]) || null;
 }
 
 /**
@@ -41,7 +40,7 @@ export function setIssues(set, format) {
     const item = dex.items[set.item];
     if (!item) add('item', `${set.item} is not available in Pokémon Champions.`);
     else if (!item.formats.includes(format)) add('item', `${set.item} is not legal in ${reg}.`);
-    else if (item.megaStone && dex.formes[item.megaStone]?.base !== set.species) {
+    else if (item.megaStone && !megaForme(set)) {
       add('item', `${set.species} can't use ${set.item}.`);
     }
   }

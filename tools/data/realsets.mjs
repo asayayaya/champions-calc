@@ -48,17 +48,22 @@ async function listTournaments(since) {
   return all.filter(t => Date.parse(t.date) >= since && t.players >= MIN_PLAYERS);
 }
 
+/** {teams, fetched}: fetched is false when it came from the cache (no request made). */
 async function standings(t, cacheDir) {
   const file = path.join(cacheDir, `${t.id}.json`);
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (fs.existsSync(file)) return {teams: JSON.parse(fs.readFileSync(file, 'utf8')), fetched: false};
   const data = await getJson(`${API}/tournaments/${t.id}/standings`);
   const teams = data.map(p => p.decklist).filter(d => Array.isArray(d) && d.length);
   if (Date.now() - Date.parse(t.date) > CACHE_AFTER_DAYS * 86400000) {
     fs.mkdirSync(cacheDir, {recursive: true});
     fs.writeFileSync(file, JSON.stringify(teams));
   }
-  return teams;
+  return {teams, fetched: true};
 }
+
+// Names that say the tournament isn't Pokémon Champions: Scarlet/Violet events, or an SV-style
+// "Regulation I" (one letter; Champions regulations are like "M-D").
+const NOT_CHAMPIONS = /\b(SV|S\/V|Scarlet|Violet)\b|\bReg(?:ulation)?\.?\s*[A-Z]\b(?!\s*-)/i;
 
 /** 'current' | 'previous' | 'other' | null (unknown) from the tournament's format tag and name. */
 function regulationFromLabels(t, current, previous) {
@@ -70,6 +75,7 @@ function regulationFromLabels(t, current, previous) {
   if (mentioned.includes(current)) return 'current';
   if (previous && mentioned.includes(previous)) return 'previous';
   if (mentioned.length) return 'other';
+  if (NOT_CHAMPIONS.test(String(t.name))) return 'other';
   return null;
 }
 
@@ -98,8 +104,8 @@ function normalize(mon, resolve, ourDex) {
   if (item === null || (item && !ourDex.items[item]?.formats.includes('Doubles'))) return null;
   const moves = (mon.attacks || []).map(resolve.move);
   if (!moves.length || moves.some(m => !m || !species.moves.includes(m))) return null;
-  const stone = item && ourDex.items[item].megaStone;
-  const forme = stone && ourDex.formes[stone]?.base === base ? stone : base;
+  const mega = item && ourDex.items[item].megaStone?.[base];
+  const forme = mega && ourDex.formes[mega] ? mega : base;
   const ability = resolve.ability(mon.ability) || '';
   return {forme, item, ability, nature: mon.nature || '', moves};
 }
@@ -156,9 +162,8 @@ export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
   }
 
   const buckets = {current: {tournaments: [], teams: []}, previous: {tournaments: [], teams: []}};
-  let fetched = 0;
+  let fetched = 0; // network requests only: cached standings are free, so they always count
   for (const t of tournaments) {
-    if (fetched >= MAX_TOURNAMENTS) break;
     let reg = regulationFromLabels(t, info.regulation, info.previous);
     if (reg === 'other') continue;
     if (reg === null && Date.parse(t.date) < regSince) reg = 'previous';
@@ -167,8 +172,11 @@ export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
       buckets.previous.teams.length >= MAX_PREVIOUS_TEAMS)) continue;
     let teams;
     try {
-      teams = await standings(t, cacheDir);
-      fetched++;
+      const cached = fs.existsSync(path.join(cacheDir, `${t.id}.json`));
+      if (!cached && fetched >= MAX_TOURNAMENTS) continue;
+      const result = await standings(t, cacheDir);
+      teams = result.teams;
+      if (result.fetched) fetched++;
     } catch (err) {
       console.warn(`  skipped ${t.name}: ${err.message}`);
       continue;

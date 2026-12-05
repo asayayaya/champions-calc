@@ -10,7 +10,7 @@ import {combobox} from './combobox.js';
 import {applyTheme, h, sprite} from './dom.js';
 import {allowedAbilities, megaForme, setIssues, teamHasProblems, teamIssues} from './legality.js';
 import {
-  backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
+  STORAGE_KEY, backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
 } from './store.js';
 import {exportSet, exportTeam, exportToPokepaste, fetchPokepaste, parseTeam, pokepasteId} from './text.js';
 
@@ -316,7 +316,7 @@ function renderEditor() {
 
   const info = dex.species[set.species];
   const itemOptions = Object.entries(dex.items)
-    .filter(([, it]) => it.formats.includes(t.format) && (!it.megaStone || dex.formes[it.megaStone]?.base === set.species))
+    .filter(([, it]) => it.formats.includes(t.format) && (!it.megaStone || dex.formes[it.megaStone[set.species]]))
     .map(([name, it]) => ({value: name, hint: it.desc}))
     .sort((a, b) => a.value.localeCompare(b.value));
   const moveOptions = (info ? info.moves : Object.keys(dex.moves))
@@ -330,10 +330,16 @@ function renderEditor() {
   const forme = megaForme(set);
   const abilities = [...allowedAbilities(set)];
   if (set.ability && !abilities.includes(set.ability)) abilities.push(set.ability);
+  // No ability yet (e.g. imported without one): a blank first choice, so picking any ability is a change.
+  if (!set.ability) abilities.unshift('');
   const abilitySelect = h('select', {
-    class: 'tb-input', 'aria-label': 'Ability', onchange: e => { set.ability = e.target.value; update(); },
+    class: 'tb-input', 'aria-label': 'Ability', onchange: e => {
+      set.ability = e.target.value;
+      if (set.ability) e.target.querySelector('option[value=""]')?.remove();
+      update();
+    },
   }, abilities.map(a => {
-    const label = forme && a === forme.ability && !info.abilities.includes(a) ? `${a} (Mega)` : a;
+    const label = !a ? '(choose an ability)' : forme && a === forme.ability && !info.abilities.includes(a) ? `${a} (Mega)` : a;
     const o = h('option', {value: a, title: dex.abilities[a]?.desc || ''}, label);
     o.selected = a === set.ability;
     return o;
@@ -398,9 +404,15 @@ function renderEditor() {
     if (oldForme && set.ability === oldForme.ability && !allowedAbilities(set).includes(set.ability)) {
       set.ability = info ? info.abilities[0] : set.ability;
     }
-    save();
-    renderEditor();
-    refreshOthers();
+    // Rebuild the editor only when the forme changed (sprite, abilities, stats); otherwise update it in
+    // place, so a click on the next control right after typing isn't lost to the rebuild.
+    if (megaForme(set) !== oldForme) {
+      save();
+      renderEditor();
+      refreshOthers();
+    } else {
+      update();
+    }
   });
 
   box.append(
@@ -488,7 +500,7 @@ function refreshOthers() {
     els.main.querySelector('.tb-team-issues')?.replaceWith(renderTeamIssues(t));
     els.main.querySelector('.tb-slots')?.replaceWith(renderSlots(t));
   }
-  renderUsage();
+  renderUsage(false);
 }
 
 function refresh() {
@@ -583,7 +595,7 @@ function applyUsage(entry, slotIndex) {
   }
   t.slots[slotIndex] = set;
   state.slot = slotIndex;
-  state.undo = {teamId: t.id, slotIndex, previous};
+  state.undo = {teamId: t.id, slotIndex, previous, applied: JSON.stringify(set)};
   save();
   renderAll();
   const note = entry.set.sps ? '' : keptSps ? ' No SP data, so your SPs were kept.' : ' No SP data for this Pokémon yet.';
@@ -608,11 +620,11 @@ function applyPartial(entry, slotIndex, previous, parts) {
     }
   }
   // After the item: a Mega ability needs its Mega Stone. If the usage set's ability isn't legal with
-  // the resulting item, keep the current one (or the first legal one).
+  // the resulting item, keep the current one.
   if (parts.ability) {
     const allowed = allowedAbilities(set);
     const wanted = entry.set.ability || set.ability;
-    set.ability = allowed.includes(wanted) ? wanted : allowed.includes(previous.ability) ? previous.ability : allowed[0] || '';
+    set.ability = allowed.includes(wanted) ? wanted : previous.ability; // not legal: keep the current one (with its warning)
     done.push('ability');
   }
   // Ability unchecked: it is left as it was, even if the new item makes it illegal (the editor shows a warning).
@@ -624,7 +636,7 @@ function applyPartial(entry, slotIndex, previous, parts) {
   }
   t.slots[slotIndex] = set;
   state.slot = slotIndex;
-  state.undo = {teamId: t.id, slotIndex, previous};
+  state.undo = {teamId: t.id, slotIndex, previous, applied: JSON.stringify(set)};
   save();
   renderAll();
   toast(`Applied ${done.join(', ')} from ${entry.name} to slot ${slotIndex + 1}.${noSps ? ' No SP data, so your SPs were kept.' : ''}${abilityNote}`,
@@ -635,7 +647,12 @@ function undo() {
   const u = state.undo;
   if (!u) return;
   const t = state.store.teams.find(x => x.id === u.teamId);
-  if (!t) return;
+  state.undo = null;
+  // Only if the slot still holds what was applied (the team may have changed since, here or in another tab).
+  if (!t || JSON.stringify(t.slots[u.slotIndex]) !== u.applied) {
+    toast('Can’t undo: that slot has changed since.');
+    return;
+  }
   if (u.previous) t.slots[u.slotIndex] = u.previous;
   else t.slots.splice(u.slotIndex, 1);
   state.undo = null;
@@ -707,8 +724,15 @@ function topTable(title, rows) {
     h('tbody', null, rows.map(([name, pct]) => h('tr', null, h('td', null, name), h('td', null, formatPct(pct))))));
 }
 
-function renderUsage() {
+let usageKey = null;
+
+/** force = false: skip the rebuild when nothing it shows has changed (so a click on it isn't lost). */
+function renderUsage(force = true) {
   const t = team();
+  const set = currentSet();
+  const key = JSON.stringify([t?.id, t?.format, state.slot, set?.species, set ? null : t?.slots.map(x => x.species)]);
+  if (!force && key === usageKey) return;
+  usageKey = key;
   els.usage.textContent = '';
   if (!t) {
     els.usage.append(h('div', {class: 'tb-col-head'}, h('h2', null, 'Usage')),
@@ -716,7 +740,6 @@ function renderUsage() {
     return;
   }
   const sources = usage.formats[t.format]?.sources || {};
-  const set = currentSet();
   const slotIndex = state.slot ?? t.slots.length;
   const head = h('div', {class: 'tb-col-head'}, h('h2', null, `Usage · ${regLabel(t.format)}`));
   const sourceNote = h('p', {class: 'tb-muted tb-small'}, 'Sources: ' +
@@ -778,11 +801,14 @@ function openImport(mode) {
         name = paste.title || null;
         notes = paste.notes || '';
       }
+      if (!dialog.open) return; // cancelled while fetching
       const {sets, warnings} = parseTeam(body);
       if (!sets.length) throw new Error('No Pokémon found in that text.');
       let target;
       if (mode === 'replace' && t) {
-        target = t;
+        // The store may have been reloaded (another tab) while fetching: use the current copy.
+        target = state.store.teams.find(x => x.id === t.id);
+        if (!target) throw new Error('This team was deleted in the meantime.');
         target.slots = sets;
         if (notes && !target.notes) target.notes = notes;
       } else {
@@ -822,6 +848,16 @@ loadData().then(() => {
   renderShell();
   renderAll();
   window.Ext.customPresets.onChange(() => { if (currentSet()) renderEditor(); });
+  // Another tab (the calc, or another Team Builder) saved teams: work on that copy from now on, so a
+  // save here can't overwrite what it saved.
+  addEventListener('storage', event => {
+    if (event.key !== STORAGE_KEY) return;
+    state.store = loadStore();
+    if (!team()) state.teamId = null;
+    const t = team();
+    if (t && state.slot != null && state.slot > t.slots.length) state.slot = null;
+    renderAll();
+  });
 }).catch(err => {
   root.textContent = `Could not load team builder data: ${err.message}`;
 });
