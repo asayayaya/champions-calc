@@ -117,11 +117,13 @@ function teamLabels() {
 
 let registered = [];
 
-function register(species, name, set) {
+function register(name, setName, set) {
+  const species = Ext.calcName(name);
   if (!SETDEX_CHAMPIONS[species]) SETDEX_CHAMPIONS[species] = {};
-  SETDEX_CHAMPIONS[species][name] = set;
-  registered.push([species, name]);
+  SETDEX_CHAMPIONS[species][setName] = set;
+  registered.push([species, setName]);
 }
+
 
 /** Adds one team-builder set to the calc: as its battle forme, plus its base forme (hidden) for Megas. */
 function registerSet(set, name, extra) {
@@ -164,7 +166,7 @@ function megaKey(teamId, i) {
 /** The calc species to load: the Mega forme, unless its "Mega" chip is switched off. */
 function calcSpecies(set, teamId, i) {
   const forme = battleForme(set);
-  return forme !== set.species && megaOff[megaKey(teamId, i)] ? set.species : forme;
+  return Ext.calcName(forme !== set.species && megaOff[megaKey(teamId, i)] ? set.species : forme);
 }
 
 function readPanel(side) {
@@ -502,9 +504,10 @@ function takeHandoff() {
     loadIntoPanel('p1', 'team', team, data.slot);
   }
   const setName = `${Ext.getFormat() === 'Singles' ? 'BSS' : 'VGC'} Usage Composite`;
-  if (data.opponent && SETDEX_CHAMPIONS[data.opponent] && SETDEX_CHAMPIONS[data.opponent][setName]) {
-    const id = `${data.opponent} (${setName})`;
-    $('#p2 input.set-selector').select2('data', {id, text: id, pokemon: data.opponent, set: setName}, true);
+  const opponent = data.opponent && Ext.calcName(data.opponent);
+  if (opponent && SETDEX_CHAMPIONS[opponent] && SETDEX_CHAMPIONS[opponent][setName]) {
+    const id = `${opponent} (${setName})`;
+    $('#p2 input.set-selector').select2('data', {id, text: id, pokemon: opponent, set: setName}, true);
     loaded.p2 = null;
   }
   renderStrips();

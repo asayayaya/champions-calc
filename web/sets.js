@@ -17,6 +17,13 @@
 	var SET_NAME = {Doubles: 'VGC Usage Composite', Singles: 'BSS Usage Composite'};
 	var REAL_SET_NAME = {Doubles: 'VGC Tournament #', Singles: 'BSS Tournament #'};
 
+	// Pokémon whose plain name the calc can't load: it only knows their formes. Our sets go under the
+	// forme the calc starts on (the panel's Forme menu still switches to the others).
+	var CALC_NAMES = {Aegislash: 'Aegislash-Shield'};
+	Ext.calcName = function (species) {
+		return CALC_NAMES[species] || species;
+	};
+
 	function currentRegulation() {
 		return Ext.status ? Ext.status.regulation : null;
 	}
@@ -24,17 +31,19 @@
 	// ---- Add our sets to the calc's Champions set data (before the calc builds its lists) ----
 	var usageSets = window.EXT_USAGE_SETS || {};
 	Object.keys(usageSets).forEach(function (format) {
-		Object.keys(usageSets[format]).forEach(function (species) {
+		Object.keys(usageSets[format]).forEach(function (name) {
+			var species = Ext.calcName(name);
 			if (!SETDEX_CHAMPIONS[species]) SETDEX_CHAMPIONS[species] = {};
-			SETDEX_CHAMPIONS[species][SET_NAME[format]] = usageSets[format][species];
+			SETDEX_CHAMPIONS[species][SET_NAME[format]] = usageSets[format][name];
 		});
 	});
 	// Real sets from tournament team sheets (Doubles), up to 3 per Pokémon.
 	var realSets = window.EXT_REAL_SETS || {};
 	Object.keys(realSets).forEach(function (format) {
-		Object.keys(realSets[format]).forEach(function (species) {
+		Object.keys(realSets[format]).forEach(function (name) {
+			var species = Ext.calcName(name);
 			if (!SETDEX_CHAMPIONS[species]) SETDEX_CHAMPIONS[species] = {};
-			realSets[format][species].forEach(function (set) {
+			realSets[format][name].forEach(function (set) {
 				SETDEX_CHAMPIONS[species][REAL_SET_NAME[format] + set.extReal.rank] = set;
 			});
 		});
@@ -111,7 +120,7 @@
 	var upstreamGetFirstValidSetOption = window.getFirstValidSetOption;
 	window.getFirstValidSetOption = function () {
 		var sets = usageSets[Ext.getFormat()] || {};
-		var top = Object.keys(sets)[0];
+		var top = Object.keys(sets)[0] && Ext.calcName(Object.keys(sets)[0]);
 		var options = window.getSetOptions();
 		var i;
 		if (top) {

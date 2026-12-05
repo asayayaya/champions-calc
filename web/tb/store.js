@@ -50,7 +50,8 @@ export function backupDue(store) {
 
 export function downloadBackup(store) {
   const now = new Date();
-  const file = {app: 'champions-calc', kind: 'teams-backup', version: 1, exportedAt: now.toISOString(), teams: store.teams};
+  const file = {app: 'champions-calc', kind: 'teams-backup', version: 1, exportedAt: now.toISOString(), teams: store.teams,
+    spPresets: readPresets()};
   const blob = new Blob([JSON.stringify(file, null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -81,7 +82,26 @@ export function mergeBackup(store, text) {
       updated++;
     }
   }
+  // Custom SP presets (shared with the calc): add the ones this browser doesn't have yet (by name).
+  if (Array.isArray(file.spPresets)) {
+    const presets = readPresets();
+    for (const preset of file.spPresets) {
+      if (preset && preset.name && preset.sps && !presets.some(p => p.name === preset.name)) presets.push(preset);
+    }
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+  }
   return {added, updated};
+}
+
+const PRESETS_KEY = 'ext.sppresets.v1';
+
+function readPresets() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PRESETS_KEY));
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
 }
 
 // ---- "Your team" on the calc and tool pages: one remembered team per format ----
