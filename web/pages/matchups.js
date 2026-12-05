@@ -1,6 +1,7 @@
 // Matchups (threat matrix): your 6 against the most used Pokémon of the current format.
 // Each cell runs the calc's own damage engine both ways with each side's best damaging move,
-// then shades the cell by who needs fewer hits (speed breaks ties). Click a cell to open it in the calc.
+// then shades the cell by who needs fewer hits (move priority, then Speed, breaks ties). Click a cell to open
+// it in the calc.
 
 import {FORMAT_LABEL, STATS, battleForme, calcStat, dex, loadData, usageList} from '../tb/data.js';
 import {applyTheme, h, sprite} from '../tb/dom.js';
@@ -86,37 +87,66 @@ function bestHit(attacker, defender, field) {
     } catch (e) {
       continue;
     }
-    const [lo, hi] = result.range();
+    const damage = rolls(result);
     const hp = result.defender.maxHP();
-    const hit = {move: name, min: (100 * lo) / hp, max: (100 * hi) / hp, result};
-    hit.avg = (hit.min + hit.max) / 2;
+    const mean = damage.reduce((a, b) => a + b, 0) / damage.length;
+    const hit = {move: name, priority: move.priority || 0, rolls: damage, hp,
+      min: (100 * Math.min(...damage)) / hp, max: (100 * Math.max(...damage)) / hp, avg: (100 * mean) / hp};
     if (!best || hit.avg > best.avg) best = hit;
   }
-  if (best && best.max > 0) {
-    try {
-      best.ko = best.result.kochance(false);
-    } catch (e) {
-      best.ko = null;
-    }
-  }
+  if (best && best.max > 0) best.ko = koChance(best.rolls, best.hp);
   return best;
 }
 
-/** Hits needed on average (rough: no recovery, no chip, no Protect). */
+/** The engine's damage rolls as one list (multi-hit results come as one list per hit: add them up). */
+function rolls(result) {
+  const d = result.damage;
+  if (typeof d === 'number') return [d];
+  if (Array.isArray(d[0])) return d[0].map((_, i) => d.reduce((sum, hitRolls) => sum + hitRolls[i], 0));
+  return d;
+}
+
+// KO chance from the rolls alone: no recovery, no chip damage, no Protect (the same assumptions as the
+// colours; the calc's own KO text counts Leftovers, weather chip and so on).
+const MAX_KO_HITS = 5;
+
+/** {n, chance, likely}: the fewest hits with any chance to KO and that chance, and the fewest hits
+ *  with at least an even chance (both up to MAX_KO_HITS; null when out of reach). */
+function koChance(damage, hp) {
+  let dist = new Map([[0, 1]]); // total damage -> probability
+  const p = 1 / damage.length;
+  let first = null;
+  for (let n = 1; n <= MAX_KO_HITS; n++) {
+    const next = new Map();
+    for (const [total, prob] of dist) {
+      for (const roll of damage) next.set(total + roll, (next.get(total + roll) || 0) + prob * p);
+    }
+    dist = next;
+    let chance = 0;
+    for (const [total, prob] of dist) if (total >= hp) chance += prob;
+    if (chance > 0 && !first) first = {n, chance: Math.min(1, chance), likely: null};
+    if (chance >= 0.5) {
+      first.likely = n;
+      return first;
+    }
+  }
+  return first;
+}
+
+/** Hits needed: the fewest with at least an even chance to KO (no recovery, no chip, no Protect). */
 function hitsToKo(hit) {
-  return hit && hit.avg > 0 ? Math.ceil(100 / hit.avg) : Infinity;
+  if (!hit || !(hit.avg > 0)) return Infinity;
+  if (hit.ko?.likely) return hit.ko.likely;
+  return Math.max(MAX_KO_HITS + 1, Math.ceil(100 / hit.avg));
 }
 
 function koLabel(hit) {
   if (!hit || hit.max <= 0) return 'No damage';
   const ko = hit.ko;
-  if (ko && ko.n) {
-    const name = ko.n === 1 ? 'OHKO' : `${ko.n}HKO`;
-    if (ko.chance >= 1) return name;
-    if (!(ko.chance > 0)) return `poss. ${name}`;
-    return ko.chance < 0.01 ? `<1% ${name}` : `${Math.round(ko.chance * 100)}% ${name}`;
-  }
-  return `${hitsToKo(hit)}HKO`;
+  if (!ko) return `${hitsToKo(hit)}HKO`;
+  const name = ko.n === 1 ? 'OHKO' : `${ko.n}HKO`;
+  if (ko.chance >= 0.999) return name;
+  return ko.chance < 0.01 ? `<1% ${name}` : `${Math.round(ko.chance * 100)}% ${name}`;
 }
 
 function pctRange(hit) {
@@ -125,14 +155,31 @@ function pctRange(hit) {
   return `${r(hit.min)}–${r(hit.max)}%`;
 }
 
+/** 'first' | 'second' | 'tie': does my move go first? Priority, then Speed (reversed by Trick Room). */
+function order(myHit, theirHit, mySpeed, theirSpeed) {
+  const a = myHit?.priority || 0;
+  const b = theirHit?.priority || 0;
+  if (a !== b) return a > b ? 'first' : 'second';
+  if (mySpeed === theirSpeed) return 'tie';
+  return (mySpeed > theirSpeed) !== state.settings.trickRoom ? 'first' : 'second';
+}
+
 /** 'good' | 'bad' | 'even' for my Pokémon in this matchup. */
-function verdict(mine, theirs, myHit, theirHit) {
+function verdict(myHit, theirHit, moves) {
   const a = hitsToKo(myHit);
   const b = hitsToKo(theirHit);
   if (a === Infinity && b === Infinity) return 'even';
   if (a !== b) return a < b ? 'good' : 'bad';
-  if (mine.speed === theirs.speed) return 'even';
-  return (mine.speed > theirs.speed) !== state.settings.trickRoom ? 'good' : 'bad';
+  return moves === 'tie' ? 'even' : moves === 'first' ? 'good' : 'bad';
+}
+
+// Speed abilities that the field's weather / terrain doubles.
+const FIELD_SPEED = {Chlorophyll: ['weather', 'Sun'], 'Swift Swim': ['weather', 'Rain'], 'Sand Rush': ['weather', 'Sand'],
+  'Slush Rush': ['weather', 'Snow'], 'Surge Surfer': ['terrain', 'Electric']};
+
+function fieldSpeed(side, field) {
+  const need = FIELD_SPEED[side.ability];
+  return need && field[need[0]] === need[1] ? side.speed * 2 : side.speed;
 }
 
 // ---------------------------------------------------------------- data
@@ -144,9 +191,11 @@ function myCombatants(team) {
     .map(({set, slot}) => ({...combatant(battleForme(set), set.nickname || battleForme(set), set), slot}));
 }
 
+// In the data's order: this regulation by usage, then Pokémon that only have last regulation's data.
 function opponentCombatants() {
-  const list = usageList(format()).sort((a, b) => b.usage - a.usage).slice(0, state.settings.top);
-  return list.filter(entry => entry.set).map(entry => ({...combatant(entry.name, entry.name, entry.set), usage: entry.usage}));
+  const list = usageList(format()).slice(0, state.settings.top);
+  return list.filter(entry => entry.set).map(entry =>
+    ({...combatant(entry.name, entry.name, entry.set), usage: entry.usage, regulation: entry.regulation}));
 }
 
 // Like the calc, weather and terrain come from the Pokémon's abilities. When both set one, the slower
@@ -172,7 +221,10 @@ function matrix(team) {
       const field = fieldFor(me, opp);
       const myHit = bestHit(me, opp, field);
       const theirHit = bestHit(opp, me, field);
-      return {me, opp, myHit, theirHit, verdict: verdict(me, opp, myHit, theirHit)};
+      const mySpeed = fieldSpeed(me, field);
+      const theirSpeed = fieldSpeed(opp, field);
+      const moves = order(myHit, theirHit, mySpeed, theirSpeed);
+      return {me, opp, myHit, theirHit, mySpeed, theirSpeed, moves, verdict: verdict(myHit, theirHit, moves)};
     });
     return {opp, cells, answers: cells.filter(c => c.verdict === 'good').length};
   });
@@ -209,27 +261,29 @@ function renderControls(team) {
     h('p', {class: 'tb-small tb-muted'},
       '→ is your best damaging move on them, ← is theirs on you, each picked by average damage. ',
       `Field: ${format() === 'Doubles' ? 'Doubles (spread moves deal 75%)' : 'Singles'}, plus weather and terrain from abilities like Drought or Grassy Surge (the slower Pokémon’s wins). `,
-      'Their sets are the Usage Composite sets. Abilities like Intimidate, Protect, chip damage and recovery are not counted, ',
-      'so treat colours as a first look, then click a cell to check it in the calc. ',
-      'Speeds include Choice Scarf; “?” means their SPs are unknown (0 assumed).'));
+      'Their sets are the Usage Composite sets. Abilities like Intimidate, Protect, chip damage and recovery are not counted ',
+      '(also in the KO chances, so they can differ from the calc’s), so treat colours as a first look, then click a cell to check it in the calc. ',
+      'Equal hits: higher move priority goes first, then Speed (with Choice Scarf and Swift Swim-like abilities in that cell’s weather). ',
+      '“?” means their SPs are unknown (0 assumed).'));
 }
 
-function cellView(cell) {
-  const {me, opp, myHit, theirHit} = cell;
-  const faster = me.speed === opp.speed ? '=' : (me.speed > opp.speed) !== state.settings.trickRoom ? 'first' : 'second';
+function cellView(cell, team) {
+  const {me, opp, myHit, theirHit, mySpeed, theirSpeed, moves} = cell;
+  const priority = (myHit?.priority || 0) !== (theirHit?.priority || 0);
   const title = [
     `${me.label} → ${opp.label}: ${myHit ? `${myHit.move} ${pctRange(myHit)} (${koLabel(myHit)})` : 'no damaging move'}`,
     `${opp.label} → ${me.label}: ${theirHit ? `${theirHit.move} ${pctRange(theirHit)} (${koLabel(theirHit)})` : 'no damaging move'}`,
-    `Speed ${me.speed} vs ${opp.speed}${opp.noSps ? ' (their SPs unknown)' : ''}: ` +
-      (faster === '=' ? 'speed tie' : faster === 'first' ? 'you move first' : 'they move first'),
+    `Speed ${mySpeed} vs ${theirSpeed}${opp.noSps ? ' (their SPs unknown)' : ''}: ` +
+      (moves === 'tie' ? 'speed tie' : `${moves === 'first' ? 'you move' : 'they move'} first${priority ? ' (priority)' : ''}`),
     'Click to open in the calc',
   ].join('\n');
-  return h('td', {class: `tool-cell tool-${cell.verdict}`, title, onclick: () => openInCalc(me, opp)},
+  return h('td', {class: `tool-cell tool-${cell.verdict}`, title, onclick: () => openInCalc(team, me, opp)},
     h('div', {class: 'tool-hit'}, h('span', {class: 'tool-arrow'}, '→'), h('b', null, pctRange(myHit)),
       h('span', {class: 'tool-ko'}, myHit ? koLabel(myHit) : '')),
     h('div', {class: 'tool-hit tool-hit-in'}, h('span', {class: 'tool-arrow'}, '←'), h('b', null, pctRange(theirHit)),
       h('span', {class: 'tool-ko'}, theirHit ? koLabel(theirHit) : '')),
-    h('div', {class: 'tool-speed-mark'}, faster === '=' ? 'Speed tie' : faster === 'first' ? 'You move first' : ''));
+    h('div', {class: 'tool-speed-mark'},
+      moves === 'tie' ? 'Speed tie' : moves === 'first' ? `You move first${priority ? ' (priority)' : ''}` : ''));
 }
 
 function renderMatrix(team) {
@@ -254,8 +308,9 @@ function renderMatrix(team) {
       h('tbody', null, rows.map(row => h('tr', null,
         h('th', {class: 'tool-opp'}, h('div', {class: 'tool-opp-inner'}, sprite(row.opp.name, 'sm'),
           h('div', null, h('div', null, row.opp.label),
-            h('div', {class: 'tb-small tb-muted'}, `${Math.round(row.opp.usage)}% · Spe ${row.opp.speed}${row.opp.noSps ? '?' : ''}`)))),
-        row.cells.map(cellView),
+            h('div', {class: 'tb-small tb-muted'}, `${Math.round(row.opp.usage)}% · Spe ${row.opp.speed}${row.opp.noSps ? '?' : ''}` +
+              (row.opp.regulation && row.opp.regulation !== dex.regulation ? ` · Reg ${row.opp.regulation}` : ''))))),
+        row.cells.map(cell => cellView(cell, team)),
         h('td', {class: 'tool-answers'}, row.answers ? String(row.answers) : h('span', {class: 'tool-threat'}, 'Threat'))))),
       h('tfoot', null, h('tr', null,
         h('th', null, 'Good matchups'),
@@ -276,9 +331,9 @@ function render() {
   }, 20);
 }
 
-function openInCalc(me, opp) {
-  const team = teamFor(state.store, format());
-  localStorage.setItem(HANDOFF_KEY, JSON.stringify({format: format(), teamId: team.id, slot: me.slot, opponent: opp.name}));
+// The team and format this matrix was drawn for, even if another tab has since switched them.
+function openInCalc(team, me, opp) {
+  localStorage.setItem(HANDOFF_KEY, JSON.stringify({format: team.format, teamId: team.id, slot: me.slot, opponent: opp.name}));
   location.href = './index.html';
 }
 

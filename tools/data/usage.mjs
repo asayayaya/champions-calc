@@ -148,6 +148,26 @@ function composite(name, lists, spread, ourDex, format) {
   return set;
 }
 
+// Natures that raise / lower Speed (game data; everything else is neutral for Speed).
+const SPEED_NATURE = {Timid: '+', Hasty: '+', Jolly: '+', Naive: '+', Brave: '-', Relaxed: '-', Quiet: '-', Sassy: '-'};
+
+/** Every spread grouped by what decides Speed (nature's Speed effect + Speed SPs): [[nature, speSP, share]],
+ *  most common first, with the group's most common nature. The Speed Tiers page turns these into Speeds. */
+function speedGroups(spreadRows, n = 6) {
+  const groups = new Map();
+  for (const [spread, pct] of spreadRows) {
+    const {nature, sps} = parseSpread(spread) || {};
+    if (!nature) continue;
+    const key = `${SPEED_NATURE[nature] || '='}${sps.spe}`;
+    const group = groups.get(key) || {nature, spe: sps.spe, share: 0, best: 0};
+    group.share += pct;
+    if (pct > group.best) Object.assign(group, {nature, best: pct});
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.share - a.share).slice(0, n)
+    .map(g => [g.nature, g.spe, Math.round(g.share * 10) / 10]);
+}
+
 const top = (rows, n) => rows.slice(0, n).map(([name, pct]) => [name, Math.round(pct * 10) / 10]);
 
 // Pikalytics files Mega users under the base species (Charizard: 98.7% Charizardite Y), while Smogon
@@ -212,7 +232,8 @@ export async function buildUsage(sim, ourDex, info) {
         source: pika?.pokemon[name] ? 'Pikalytics' : 'Smogon',
         spreadFrom,
         set,
-        top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(spreadRows, 5)},
+        top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(spreadRows, 5),
+          speeds: speedGroups(spreadRows)},
       };
     }
     // Gap: Pokémon with no current-regulation data yet keep last regulation's set, if still legal.
@@ -226,7 +247,8 @@ export async function buildUsage(sim, ourDex, info) {
         source: 'Smogon',
         spreadFrom: lists.spreads.length ? info.previous : null,
         set,
-        top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(lists.spreads, 5)},
+        top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(lists.spreads, 5),
+          speeds: speedGroups(lists.spreads)},
       };
     }
 

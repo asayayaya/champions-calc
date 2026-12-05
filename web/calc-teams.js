@@ -501,6 +501,12 @@ function takeHandoff() {
   const team = store.teams.find(t => t.id === data.teamId);
   if (team && team.slots[data.slot]) {
     localStorage.setItem(teamKey(team.format), team.id);
+    // Matchups evaluated it in its battle forme (the Mega, if it holds its stone): load that one.
+    const key = megaKey(team.id, data.slot);
+    if (megaOff[key]) {
+      delete megaOff[key];
+      localStorage.setItem(MEGA_OFF_KEY, JSON.stringify(megaOff));
+    }
     loadIntoPanel('p1', 'team', team, data.slot);
   }
   const setName = `${Ext.getFormat() === 'Singles' ? 'BSS' : 'VGC'} Usage Composite`;

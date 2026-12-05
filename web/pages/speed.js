@@ -1,7 +1,7 @@
 // Speed Tiers: your team's Speed against the most used Pokémon of the current format (VGC / BSS),
 // with Trick Room, Tailwind, stat stages, paralysis, Choice Scarf and weather/terrain abilities.
 //
-// Opponent speeds come from the usage data's spreads (Smogon), grouped by the Speed they produce:
+// Opponent speeds come from all of the usage data's spreads (Smogon), grouped by the Speed they produce:
 // one row per common Speed, plus a Choice Scarf row when enough of them hold one.
 
 import {FORMAT_LABEL, battleForme, calcStat, dex, loadData, toID, usageList} from '../tb/data.js';
@@ -90,12 +90,22 @@ function spreadLabel(nature, spe) {
   return `${nature}${natureEffect(nature) ? ` (${natureEffect(nature)}Spe)` : ''} · ${spe} Spe SP`;
 }
 
+/** [[nature, speSP, share]]: every spread grouped by Speed nature + Speed SPs when the data has it
+ *  (tools/data/usage.mjs), else the top few spreads. */
+function speedSpreads(entry) {
+  if (entry.top?.speeds) return entry.top.speeds;
+  return (entry.top?.spreads || []).map(([spread, share]) => {
+    const {nature, sps} = parseSpread(spread);
+    return [nature, sps.spe, share];
+  });
+}
+
 /** Rows for one usage entry: [{stat, label, share, notes[]}] before modifiers. */
 function opponentRows(entry) {
   const base = baseSpeed(entry.name);
   const groups = new Map();
-  for (const [spread, share] of entry.top?.spreads || []) {
-    const {nature, sps} = parseSpread(spread);
+  for (const [nature, spe, share] of speedSpreads(entry)) {
+    const sps = {spe};
     const stat = calcStat('spe', base, sps.spe, nature);
     const group = groups.get(stat) || {stat, share: 0, nature, spe: sps.spe, best: 0};
     group.share += share;
@@ -126,8 +136,9 @@ function opponentRows(entry) {
 
 // ---------------------------------------------------------------- data for the list
 
+// In the data's order: this regulation by usage, then Pokémon that only have last regulation's data.
 function opponents() {
-  const list = usageList(format()).sort((a, b) => b.usage - a.usage);
+  const list = usageList(format());
   const top = state.settings.top ? list.slice(0, state.settings.top) : list;
   return top.map((entry, i) => ({...entry, rank: i + 1}));
 }
@@ -157,7 +168,7 @@ function buildRows(team) {
     const ability = abilityOf(entry.name, entry.set?.ability);
     for (const row of opponentRows(entry)) {
       rows.push({
-        name: entry.name, title: entry.name, rank: entry.rank, usage: entry.usage,
+        name: entry.name, title: entry.name, rank: entry.rank, usage: entry.usage, regulation: entry.regulation,
         speed: finalSpeed(row.stat, s.theirs, {scarf: row.scarf, ability}),
         label: row.label, share: row.share, notes: abilityNote(ability, row.notes),
       });
@@ -340,7 +351,8 @@ function fillList() {
         h('span', null, row.mine ? h('strong', null, row.title) : row.title)),
       h('td', {class: 'tool-spread'}, row.label),
       h('td', {class: 'tool-share tb-muted'},
-        row.mine ? 'Your team' : `#${row.rank}${row.share != null ? ` · ${Math.round(row.share)}% of spreads` : ''}`),
+        row.mine ? 'Your team' : `#${row.rank}${row.share != null ? ` · ${Math.round(row.share)}% of spreads` : ''}` +
+          (row.regulation && row.regulation !== dex.regulation ? ` · Reg ${row.regulation}` : '')),
       h('td', {class: 'tool-notes'}, row.notes.map(n => h('span', {class: 'tool-badge'}, n))));
   }));
   listSlot.append(h('table', {class: 'tool-table'},

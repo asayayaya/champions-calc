@@ -596,7 +596,6 @@ function applyPartial(entry, slotIndex, previous, parts) {
   const set = structuredClone(previous);
   const done = [];
   if (parts.item) { set.item = entry.set.item || ''; done.push('item'); }
-  if (parts.ability) { set.ability = entry.set.ability || set.ability; done.push('ability'); }
   if (parts.moves) { set.moves = [...entry.set.moves, '', '', '', ''].slice(0, 4); done.push('moves'); }
   let noSps = false;
   if (parts.spread) {
@@ -608,9 +607,17 @@ function applyPartial(entry, slotIndex, previous, parts) {
       noSps = true;
     }
   }
-  // A Mega ability without its Mega Stone (or the other way round) isn't legal: keep a legal one.
-  const allowed = allowedAbilities(set);
-  if (!allowed.includes(set.ability)) set.ability = allowed.includes(previous.ability) ? previous.ability : allowed[0] || '';
+  // After the item: a Mega ability needs its Mega Stone. If the usage set's ability isn't legal with
+  // the resulting item, keep the current one (or the first legal one).
+  if (parts.ability) {
+    const allowed = allowedAbilities(set);
+    const wanted = entry.set.ability || set.ability;
+    set.ability = allowed.includes(wanted) ? wanted : allowed.includes(previous.ability) ? previous.ability : allowed[0] || '';
+    done.push('ability');
+  }
+  // Ability unchecked: it is left as it was, even if the new item makes it illegal (the editor shows a warning).
+  const abilityNote = parts.item && !parts.ability && set.ability && !allowedAbilities(set).includes(set.ability)
+    ? ` ${set.ability} isn't legal with the new item; check the ability.` : '';
   if (!done.length) {
     toast(noSps ? 'No SP data for this set, so nothing changed.' : 'Nothing is checked under "Apply:", so nothing changed.');
     return;
@@ -620,7 +627,7 @@ function applyPartial(entry, slotIndex, previous, parts) {
   state.undo = {teamId: t.id, slotIndex, previous};
   save();
   renderAll();
-  toast(`Applied ${done.join(', ')} from ${entry.name} to slot ${slotIndex + 1}.${noSps ? ' No SP data, so your SPs were kept.' : ''}`,
+  toast(`Applied ${done.join(', ')} from ${entry.name} to slot ${slotIndex + 1}.${noSps ? ' No SP data, so your SPs were kept.' : ''}${abilityNote}`,
     {label: 'Undo', run: undo});
 }
 

@@ -92,19 +92,20 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
 
 ## v2（2026-12-05 開始）
 - **Speed Tiers 頁（`speed.html`）：** 自己隊伍的速度排在當前格式 usage 前 20/30/50 名（或全部）中間。
-  - 對手的速度來自 Smogon spread：每隻按「產生的速度值」分組，列出最常見的一組，加上佔 10% 以上的其他組（最多 3 行）。
+  - 對手的速度來自 Smogon 的全部 spread（數據生成時先按 nature 的速度修正 + 速度 SP 合併）：每隻按「產生的速度值」分組，列出最常見的一組，加上佔 10% 以上的其他組（最多 3 行）。
   - 10% 以上帶 Choice Scarf 的寶可夢多一行 Scarf 速度。沒有 SP 數據的列出最快（+Spe 32）和無投資兩行。
   - 可選 Trick Room（反向排序）、天氣或場地（只對特性是 Chlorophyll、Swift Swim 等的寶可夢加倍）、雙方各自的速度等級、Tailwind、麻痺；可選「每隻都加一行最快速度」。
-  - 頂部摘要：自己每隻寶可夢比多少隻快、同速、慢（對每隻對手最常見的速度）。和自己同速的行標黃。
+  - 頂部摘要：自己每隻寶可夢比多少隻快、同速、慢（對每隻對手最常見的速度）。點摘要裡的寶可夢會捲到表格裡那一行；往下捲後右下角有「↑ Top」。和自己同速的行標黃。
+  - 對手順序和數據一致：當前 regulation 按 usage 排，只有上個 regulation 數據的排在後面，並標 "Reg X"（Matchups 同樣）。
 - **Matchups 頁（`matchups.html`）：** 威脅矩陣，行是 usage 前 10/20/30/40 名，列是自己的 6 隻。
-  - 每格用 calc 自己的傷害引擎雙向計算，各取平均傷害最高的招式，顯示傷害百分比和 KO 次數。
+  - 每格用 calc 自己的傷害引擎雙向計算，各取平均傷害（所有傷害亂數的平均）最高的招式，顯示傷害百分比和 KO 機率。KO 機率只用傷害亂數計算（不計 Leftovers、天氣扣血等），所以可能和 calc 本身的 KO 文字不同；「需要的攻擊次數」是 KO 機率達 50% 的最少次數。
   - 對手用 Usage Composite set；Mega Stone 和 calc 一樣不傳給引擎；Choice Scarf 計入速度。
   - 場地：VGC 是 Doubles（範圍招式 75%），BSS 是 Singles；特性帶來的天氣和場地（Drought、Grassy Surge 等）會套用，兩邊都有時以較慢那隻為準。Intimidate、Protect、殘血和回復不計。
-  - 顏色：需要的攻擊次數較少的一方佔優，次數相同時看誰先動（Trick Room 反過來）。綠色是自己先 KO，紅色是對手先 KO。
+  - 顏色：需要的攻擊次數較少的一方佔優，次數相同時看誰先動：先比招式的先制度，再比速度（含 Choice Scarf，以及該格天氣/場地下 Swift Swim 等特性的加倍；Trick Room 反過來）。綠色是自己先 KO，紅色是對手先 KO。
   - 每行最後一格是「有幾隻能應付」，0 隻標 Threat；底部是每隻自己寶可夢的優勢場數。
-  - 點任何一格會打開 calc，Pokémon 1 是自己那隻，Pokémon 2 是對手的 Usage Composite set。
+  - 點任何一格會打開 calc，Pokémon 1 是自己那隻（用矩陣計算時的隊伍和形態，Mega 會以 Mega 形態載入），Pokémon 2 是對手的 Usage Composite set。
 - **自訂 SP preset：** calc 和 team builder 的 preset 列最後都有 "+ Save"，把當前 SP 存成有名字的 preset（不含 nature），兩邊共用，按 × 刪除。超過 32 或 66 點不能存。
-- **部分套用：** team builder 的 usage set 上方有 "Apply:" 勾選（Item / Ability / Moves / Nature + SPs，會記住）。只在格子已經是同一隻寶可夢時生效；新加入的寶可夢一定套用整個 set。如果結果的特性不合法（例如有 Mega 特性但沒有 Mega Stone），保留原本的特性。
+- **部分套用：** team builder 的 usage set 上方有 "Apply:" 勾選（Item / Ability / Moves / Nature + SPs，會記住）。只在格子已經是同一隻寶可夢時生效；新加入的寶可夢一定套用整個 set。沒勾 Ability 時特性一律不動（套用道具後變得不合法的話，提示訊息會說明，編輯區照常顯示警告）；勾了 Ability 但 usage set 的特性和結果的道具不合法時，保留原本的特性。
 - Speed Tiers 和 Matchups 使用和 calc 相同的「目前隊伍」（每個格式各記一支）。
 
 ## 已知事實（2026-12-05 查證）
