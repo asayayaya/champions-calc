@@ -76,7 +76,20 @@ function recentMonths(count) {
   return months;
 }
 
-async function fetchSmogon(formatId, dex) {
+// Memoized: the real-set builder (realsets.mjs) reuses the same stats for its SP estimates.
+const smogonCache = new Map();
+export function fetchSmogon(formatId, dex) {
+  if (!smogonCache.has(formatId)) smogonCache.set(formatId, fetchSmogonUncached(formatId, dex));
+  return smogonCache.get(formatId);
+}
+
+export function parseSpread(spread) {
+  const m = /^(\w+):(\d+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(spread || '');
+  if (!m) return null;
+  return {nature: m[1], sps: Object.fromEntries(STATS.map((s, i) => [s, Number(m[i + 2])]))};
+}
+
+async function fetchSmogonUncached(formatId, dex) {
   for (const month of recentMonths(4)) {
     let cutoff = 1630;
     let chaos = await get(`${SMOGON}${month}/chaos/${formatId}-1630.json`, 'json');
@@ -111,12 +124,6 @@ async function fetchSmogon(formatId, dex) {
 }
 
 // ---------- Composite sets ----------
-
-function parseSpread(spread) {
-  const m = /^(\w+):(\d+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(spread || '');
-  if (!m) return null;
-  return {nature: m[1], sps: Object.fromEntries(STATS.map((s, i) => [s, Number(m[i + 2])]))};
-}
 
 /** Legal facts for a Pokémon name as it appears in usage stats (may be a Mega forme). */
 function legalInfo(name, ourDex, format) {

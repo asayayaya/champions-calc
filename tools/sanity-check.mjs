@@ -71,6 +71,20 @@ for (const format of ['Doubles', 'Singles']) {
 }
 check(index.includes('./ext/data/usage-sets.js?'), 'calc page loads our usage sets');
 
+// Tournament sets are optional (Limitless may be down), but whatever is there must be legal.
+const real = usageData.formats.Doubles?.real;
+if (real) {
+  const sets = Object.values(real.pokemon).flat();
+  const bad = sets.filter(e => {
+    const forme = dexData.formes[e.set.species];
+    const species = dexData.species[forme ? forme.base : e.set.species];
+    return !species || e.set.moves.some(m => !species.moves.includes(m)) || (e.set.item && !dexData.items[e.set.item]);
+  }).map(e => `${e.set.species} #${e.rank}`);
+  check(!bad.length, `Doubles: ${sets.length} tournament sets from ${real.teams} teams are legal${bad.length ? ` (not: ${bad.join(', ')})` : ''}`);
+} else {
+  console.log('(no tournament sets this run)');
+}
+
 // --- Compare with the live site, if there is one: a sudden big drop means broken data upstream
 const statusFile = path.join(SITE, 'ext', 'status.json');
 const status = readJson(statusFile);

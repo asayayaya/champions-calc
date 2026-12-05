@@ -1,6 +1,7 @@
 // Regenerates the data in ./data-cache from the network:
 //   dex.json    what is legal in the current regulation (from Pokémon Showdown)
-//   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats)
+//   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats), plus real Doubles
+//               sets from tournament team sheets (Limitless) under formats.Doubles.real
 // tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
 
 import fs from 'node:fs';
@@ -9,6 +10,7 @@ import {ROOT} from '../lib.mjs';
 import {buildDex} from './legality.mjs';
 import {regulationInfo} from './regulation.mjs';
 import {loadShowdown} from './showdown.mjs';
+import {buildRealSets} from './realsets.mjs';
 import {buildUsage} from './usage.mjs';
 
 export const DATA_CACHE = path.join(ROOT, 'data-cache');
@@ -25,7 +27,24 @@ const meta = {generatedAt, regulation: info.regulation, showdown: {commit: showd
 
 const usage = await buildUsage(showdown.sim, dex, info);
 
+// Real Doubles sets from tournament team sheets. Optional: if Limitless is down, the site keeps
+// working with Usage Composite sets only.
 fs.mkdirSync(DATA_CACHE, {recursive: true});
+let prevDex = null;
+try {
+  if (info.previousFormats) prevDex = buildDex(showdown.sim, {Doubles: info.previousFormats.Doubles}).dex;
+} catch (err) {
+  console.warn(`WARNING: no legality data for Reg ${info.previous}: ${err.message}`);
+}
+try {
+  usage.Doubles.real = await buildRealSets({
+    sim: showdown.sim, ourDex: dex, prevDex, info, cacheDir: path.join(DATA_CACHE, 'limitless'),
+  });
+} catch (err) {
+  console.warn(`WARNING: tournament sets unavailable, using Usage Composite only: ${err.message}`);
+  usage.Doubles.real = null;
+}
+
 fs.writeFileSync(path.join(DATA_CACHE, 'dex.json'), JSON.stringify({...meta, ...dex}));
 fs.writeFileSync(path.join(DATA_CACHE, 'usage.json'), JSON.stringify({...meta, formats: usage}));
 console.log(`Wrote data-cache/: ${Object.keys(dex.species).length} species, ` +

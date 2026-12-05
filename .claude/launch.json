@@ -4,7 +4,7 @@
     {
       "name": "champions-calc",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["tools/serve.mjs", "8080"],
+      "runtimeArgs": ["tools/serve.mjs"],
       "port": 8080
     }
   ]

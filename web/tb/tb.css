@@ -183,6 +183,10 @@ tr.tb-invalid th, tr.tb-invalid td { color: var(--tb-invalid); font-weight: bold
 .tb-presets { margin-top: 8px; }
 
 /* ---- usage ---- */
+.tb-usage-section { margin: 14px 0 6px; font-size: 13px; }
+.tb-real-source { margin-bottom: 8px; }
+.tb-real-source summary { cursor: pointer; }
+.tb-real-source ul { margin: 4px 0 0; padding-left: 16px; max-height: 160px; overflow-y: auto; }
 .tb-usage-card { border: 1px solid var(--tb-border); border-radius: 8px; padding: 8px; margin-bottom: 10px; }
 .tb-usage-card-head { gap: 6px; }
 .tb-usage-card-head .tb-btn { margin-left: auto; }

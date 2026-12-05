@@ -24,6 +24,9 @@ extensions on top:
   nature + SP spread. Pikalytics (daily) for items/abilities/moves where available; Smogon monthly ladder
   stats (1630+, or 1500+ when thin) for spreads and anything Pikalytics lacks. Pokémon with no data yet in
   the current regulation keep the previous regulation's set, labelled as such.
+- **Tournament sets** (Doubles, `usage.json` → `formats.Doubles.real`): real sets from open team sheets of
+  32+ player tournaments in the last 30 days (Limitless public API), up to 3 per Pokémon, with SPs estimated
+  from the ladder. Finished tournaments' sheets are cached in `data-cache/limitless/` (and in GitHub Actions).
 - Output goes to `data-cache/`; the build copies it to `site/ext/data/` and also writes `usage-sets.js` in the
   calc's own set format.
 

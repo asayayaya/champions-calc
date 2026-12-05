@@ -85,6 +85,19 @@ export function usageFor(species, format) {
     .map(([name, entry]) => ({name, ...entry}));
 }
 
+/** Tournament sets (Doubles) for a team species and its Mega formes, most used first. */
+export function realFor(species, format) {
+  const pokemon = usage.formats[format]?.real?.pokemon || {};
+  return Object.entries(pokemon)
+    .filter(([name]) => name === species || dex.formes[name]?.base === species)
+    .flatMap(([name, entries]) => entries.map(entry => ({name, ...entry})))
+    .sort((a, b) => b.teams - a.teams);
+}
+
+export function realInfo(format) {
+  return usage.formats[format]?.real || null;
+}
+
 export function usageList(format) {
   return Object.entries(usage.formats[format]?.pokemon || {}).map(([name, entry]) => ({name, ...entry}));
 }

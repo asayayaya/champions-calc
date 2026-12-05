@@ -15,6 +15,7 @@
 
 	var Ext = window.Ext;
 	var SET_NAME = {Doubles: 'VGC Usage Composite', Singles: 'BSS Usage Composite'};
+	var REAL_SET_NAME = {Doubles: 'VGC Tournament #', Singles: 'BSS Tournament #'};
 
 	function currentRegulation() {
 		return Ext.status ? Ext.status.regulation : null;
@@ -28,11 +29,27 @@
 			SETDEX_CHAMPIONS[species][SET_NAME[format]] = usageSets[format][species];
 		});
 	});
+	// Real sets from tournament team sheets (Doubles), up to 3 per Pokémon.
+	var realSets = window.EXT_REAL_SETS || {};
+	Object.keys(realSets).forEach(function (format) {
+		Object.keys(realSets[format]).forEach(function (species) {
+			if (!SETDEX_CHAMPIONS[species]) SETDEX_CHAMPIONS[species] = {};
+			realSets[format][species].forEach(function (set) {
+				SETDEX_CHAMPIONS[species][REAL_SET_NAME[format] + set.extReal.rank] = set;
+			});
+		});
+	});
 
 	Ext.usageSetLabel = function (set) {
-		var label = 'Usage Composite · ' + Math.round(set.extUsage) + '%';
+		var label;
+		if (set.extReal) {
+			label = 'Tournament #' + set.extReal.rank + ' · ' + set.extReal.teams + ' teams';
+		} else {
+			label = 'Usage Composite · ' + Math.round(set.extUsage) + '%';
+		}
 		if (set.extRegulation !== currentRegulation()) label += ' · from Reg ' + set.extRegulation;
 		if (set.extNoSpread) label += ' · no SP data';
+		else if (set.extReal) label += ' · SP estimate';
 		return label;
 	};
 
@@ -41,7 +58,8 @@
 		return dex[option.pokemon] && dex[option.pokemon][option.set];
 	}
 
-	// Order within each Pokémon: its name, your team sets, usage set, imported sets, Blank Set.
+	// Order within each Pokémon: its name, your team sets, tournament sets, usage set, imported sets,
+	// Blank Set. (Tournament and usage sets are both "usage" here and sort by their rank below.)
 	var RANK = {header: 0, team: 1, usage: 2, custom: 3, blank: 4};
 
 	function classify(option) {
@@ -62,12 +80,16 @@
 		options.forEach(function (option, i) {
 			var kind = classify(option);
 			if (!kind) return;
+			var rank = RANK[kind];
 			if (kind === 'usage') {
+				var set = setObject(option);
+				// Tournament #1-#3 first, then the Usage Composite.
+				rank += set.extReal ? set.extReal.rank / 10 : 0.9;
 				// Relabel for display only: `id` keeps the real set name that upstream loads the set by.
-				option.set = Ext.usageSetLabel(setObject(option));
+				option.set = Ext.usageSetLabel(set);
 				option.text = option.pokemon + ' (' + option.set + ')';
 			}
-			kept.push({option: option, rank: RANK[kind], i: i});
+			kept.push({option: option, rank: rank, i: i});
 		});
 		// Options come grouped by Pokémon (alphabetically); sort only within each group.
 		kept.sort(function (a, b) {

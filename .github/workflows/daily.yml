@@ -47,7 +47,16 @@ jobs:
             git push
           fi
 
-      - name: Update data (legality from Pokémon Showdown, usage from Pikalytics + Smogon)
+      # Team sheets of finished tournaments never change: keep them between runs so each day only
+      # downloads the new tournaments from Limitless.
+      - name: Restore cached tournament team sheets
+        uses: actions/cache@v4
+        with:
+          path: data-cache/limitless
+          key: limitless-${{ github.run_id }}
+          restore-keys: limitless-
+
+      - name: Update data (legality from Showdown, usage from Pikalytics + Smogon, tournament sets from Limitless)
         run: node tools/data/update.mjs
 
       - name: Build from latest smogon/damage-calc and run engine tests

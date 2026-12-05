@@ -4,7 +4,7 @@
 
 import {
   FORMAT_LABEL, MAX_STAT_SP, MAX_TOTAL_SP, STATS, STAT_LABEL, battleForme, calcStat, canonical,
-  dex, loadData, natureLabel, resolveSpecies, spriteUrls, usage, usageFor, usageList,
+  dex, loadData, natureLabel, realFor, realInfo, resolveSpecies, spriteUrls, usage, usageFor, usageList,
 } from './data.js';
 import {combobox} from './combobox.js';
 import {allowedAbilities, megaForme, setIssues, teamHasProblems, teamIssues} from './legality.js';
@@ -615,6 +615,33 @@ function usageCard(entry, slotIndex, t) {
       topTable('Spreads', entry.top.spreads.map(([sp, pct]) => [sp.replace(':', ' '), pct]))));
 }
 
+function realSourceNote(info) {
+  return h('details', {class: 'tb-small tb-muted tb-real-source'},
+    h('summary', null, `From ${info.teams} open team sheets in ${info.tournaments} Reg ${info.regulation} tournaments ` +
+      `(${info.minPlayers}+ players, last ${info.windowDays} days, Limitless)`),
+    h('ul', null, info.tournamentList.map(x => h('li', null, `${x.date.slice(0, 10)} · ${x.players} players · ${x.name}`))));
+}
+
+function realCard(entry, slotIndex) {
+  const s = entry.set;
+  const old = entry.regulation !== dex.regulation;
+  return h('div', {class: 'tb-usage-card'},
+    h('div', {class: 'tb-row tb-usage-card-head'},
+      sprite(entry.name, 'sm'),
+      h('strong', null, `${entry.name} #${entry.rank}`),
+      h('span', {class: 'tb-muted tb-small'}, `${entry.teams} teams · ${formatPct(entry.share)} of its sheets`),
+      h('button', {
+        class: 'tb-btn tb-btn-primary tb-btn-small', onclick: () => applyUsage(entry, slotIndex),
+        title: 'Overwrite this slot with this set (you can Undo)',
+      }, 'Apply')),
+    h('div', {class: 'tb-small tb-muted'},
+      'Tournament set',
+      old ? h('span', {class: 'tb-old'}, ` · from Reg ${entry.regulation}`) : null,
+      s.sps ? ` · SPs estimated from the Reg ${entry.spreadFrom} ladder (${s.nature})` :
+        h('span', {class: 'tb-old'}, ' · no SP data')),
+    h('pre', {class: 'tb-set-preview'}, exportSet({...s, species: entry.name, nickname: '', sps: s.sps || {}})));
+}
+
 function topTable(title, rows) {
   if (!rows || !rows.length) return null;
   return h('table', {class: 'tb-top-table'},
@@ -642,8 +669,15 @@ function renderUsage() {
   els.usage.append(head, sourceNote);
 
   if (set && set.species) {
+    const real = realFor(set.species, t.format);
+    const info = realInfo(t.format);
+    if (real.length) {
+      els.usage.append(h('h3', {class: 'tb-usage-section'}, 'Tournament sets'), realSourceNote(info));
+      for (const entry of real) els.usage.append(realCard(entry, state.slot));
+    }
     const entries = usageFor(set.species, t.format);
-    if (!entries.length) {
+    if (entries.length) els.usage.append(h('h3', {class: 'tb-usage-section'}, 'Usage Composite'));
+    if (!entries.length && !real.length) {
       els.usage.append(h('p', {class: 'tb-muted'}, `No usage data for ${set.species} in ${regLabel(t.format)} (it is used by fewer than 1% of teams, or is new).`));
     }
     for (const entry of entries) els.usage.append(usageCard(entry, state.slot, t));

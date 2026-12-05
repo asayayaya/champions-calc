@@ -27,6 +27,12 @@
   - 道具、特性、4 個招式相同就算同一個 set，nature 取這組最常見的。每隻寶可夢取前 3 個。
   - SP 用天梯數據裡同一寶可夢配同一 nature 最常見的分配來補，並標示 "SP: ladder estimate"。
   - 新 regulation 至少有 100 支隊伍才切換。
+  - **實作細節：**
+    - Limitless 很多當前 regulation 的比賽標成 "CUSTOM" 或沒有標示，所以依序用格式標籤、比賽名稱判斷。兩者都沒寫的話，至少 10% 的隊伍用了本 regulation 才開放的寶可夢或道具，才算當前 regulation。
+    - 每個 set 至少要 2 支隊伍用過才列出。
+    - 已結束比賽的隊伍表會快取在 GitHub Actions，每天只抓新的比賽。
+    - Limitless 抓不到的話，那天就只顯示合成 set，不會讓整個更新失敗。
+    - calc 裡的標示是 `Incineroar (Tournament #1 · 32 teams · SP estimate)`，team builder 裡可以展開看是哪些比賽。
 - **合成 set（兩種格式都有）：** 每個欄位取最常見的組合。
   - 以 Pikalytics 每日數據為主，Smogon 月度統計做後備（1630 段，樣本不夠時用 1500）。
   - 新 regulation 在 Pikalytics 有數據，而且該寶可夢使用率至少 1%，才切換。
