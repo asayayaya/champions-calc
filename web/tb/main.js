@@ -854,21 +854,25 @@ function openShots(mode) {
     format,
     confirmLabel: t ? 'Replace Pokémon' : 'Add team',
     onImport: ({sets, teamId}) => {
+      // Changes go to a copy of the store first: if saving fails (storage full), nothing changes.
+      // (The store may have been reloaded by another tab while reading: work on the current one.)
       let target;
+      let teams;
       if (t) {
-        // The store may have been reloaded (another tab) while reading: use the current copy.
-        target = state.store.teams.find(x => x.id === t.id);
-        if (!target) throw new Error('This team was deleted in the meantime.');
-        target.slots = sets;
-        if (teamId) target.teamId = teamId;
+        const old = state.store.teams.find(x => x.id === t.id);
+        if (!old) throw new Error('This team was deleted in the meantime.');
+        target = {...old, slots: sets, teamId: teamId || old.teamId};
+        teams = state.store.teams.map(x => (x === old ? target : x));
       } else {
         target = newTeam(format, 'Imported team');
         target.slots = sets;
         target.teamId = teamId;
-        state.store.teams.push(target);
+        teams = [...state.store.teams, target];
       }
       touch(target);
-      saveStore(state.store);
+      const store = {...state.store, teams};
+      saveStore(store);
+      state.store = store;
       selectTeam(target.id);
       toast(`Imported ${sets.length} Pokémon from screenshots.`);
     },

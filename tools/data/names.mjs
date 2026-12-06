@@ -100,6 +100,22 @@ export async function buildNames(dex) {
     }
     out[lang] = file;
   }
+  // A PokéAPI change (renamed column, partial file) shouldn't replace good names with empty ones:
+  // fail instead, so the daily update keeps the previous copy.
+  const nums = new Set(Object.values(dex.species).map(s => s.num)).size;
+  for (const [lang, file] of Object.entries(out)) {
+    const coverage = {
+      species: new Set(Object.values(file.species)).size / nums,
+      moves: new Set(Object.values(file.moves)).size / Object.keys(dex.moves).length,
+      abilities: new Set(Object.values(file.abilities)).size / Object.keys(dex.abilities).length,
+      items: new Set(Object.values(file.items)).size / Object.keys(dex.items).length,
+    };
+    const low = Object.entries(coverage).filter(([, share]) => share < 0.9);
+    if (low.length) {
+      throw new Error(`PokéAPI names look broken for ${lang}: ` +
+        low.map(([kind, share]) => `${kind} ${Math.round(share * 100)}%`).join(', '));
+    }
+  }
   if (missing.size) {
     console.log(`Names without a translation (${missing.size}): ${[...missing].slice(0, 15).join(', ')}` +
       (missing.size > 15 ? ', …' : ''));

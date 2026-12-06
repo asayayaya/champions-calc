@@ -3,8 +3,8 @@
 
 import {STATS, STAT_LABEL, dex, natureLabel, usageList} from '../data.js';
 import {h, sprite} from '../dom.js';
-import {GAME_LANGS, decodeImage, defaultGameLang, inspect, readShots} from './ocr.js';
-import {buildSlots, parseTeamId, similarity, toSet} from './read.js';
+import {Cancelled, GAME_LANGS, decodeImage, defaultGameLang, inspect, readShots} from './ocr.js';
+import {bestSpecies, buildSlots, fitNature, parseTeamId, toSet} from './read.js';
 
 const LANG_KEY = 'ext.tb.shotLang';
 const KIND_LABEL = {moves: 'Moves & More', stats: 'Stats'};
@@ -32,6 +32,8 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
   let slots = null;
   let overrides = {};
   let runId = 0;
+  let queue = Promise.resolve(); // screenshots are taken in the order they were given
+  let autoTeamId = ''; // the Team ID last filled in from a screenshot (not typed by the user)
 
   const dialog = h('dialog', {class: 'tb-dialog tb-shot'});
   const fileInput = h('input', {type: 'file', accept: 'image/*', multiple: true, hidden: true,
@@ -91,13 +93,22 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
   dialog.showModal();
   drop.focus();
 
-  async function addFiles(fileList) {
+  function addFiles(fileList) {
     // Some systems give image files no type: try those too (decoding fails if they aren't images).
     const files = [...fileList].filter(f => !f.type || f.type.startsWith('image/'));
     if (!files.length) {
       status.textContent = 'That is not an image.';
       return;
     }
+    // The current result is out of date as soon as new screenshots come in.
+    runId++;
+    slots = null;
+    renderResults();
+    status.textContent = 'Opening the screenshots…';
+    queue = queue.then(() => addNow(files)).catch(() => {});
+  }
+
+  async function addNow(files) {
     for (const file of files) {
       let shot;
       try {
@@ -111,7 +122,10 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
         URL.revokeObjectURL(shot.url);
         return;
       }
-      if (!shot.kind || shot.panels.length !== 6) shot.kind = null;
+      if (!shot.kind || shot.panels.length !== 6) {
+        shot.kind = null;
+        shot.image = null; // never read: don't keep its pixels
+      }
       // One screenshot per page: a newer one of the same page replaces the older one.
       const same = shot.kind ? shots.findIndex(s => s.kind === shot.kind) : -1;
       if (same >= 0) {
@@ -157,17 +171,22 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
     }
     try {
       const names = await loadNames(lang);
+      if (id !== runId) return;
       const out = await readShots(usable, lang, (message, done, total) => {
         if (id === runId) status.textContent = total > 1 ? `${message} ${Math.round(done / total * 100)}%` : message;
-      });
+      }, () => id !== runId || !dialog.open);
       if (id !== runId) return;
       read = {...out, names};
-      teamIdInput.value = parseTeamId(out.teamIdTexts) || teamIdInput.value;
+      // Replace an ID filled in from an earlier screenshot, but never one the user typed.
+      if (!teamIdInput.value.trim() || teamIdInput.value.trim() === autoTeamId) {
+        autoTeamId = parseTeamId(out.teamIdTexts);
+        teamIdInput.value = autoTeamId;
+      }
       slots = build();
       status.textContent = summary();
       renderResults();
     } catch (err) {
-      if (id === runId) status.textContent = err.message;
+      if (id === runId && !(err instanceof Cancelled)) status.textContent = err.message;
     }
   }
 
@@ -191,18 +210,13 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
     return parts.join(' ');
   }
 
-  /** The Stats page names don't match the Pokémon found from the Moves & More page. */
+  /** Some slot shows a different Pokémon on each page (names read from each page on its own). */
   function differentTeams() {
-    let mismatches = 0;
-    slots.forEach((slot, i) => {
-      const statsName = read.pages.stats[i]?.name || [];
-      const num = dex.species[slot.species.value]?.num;
-      if (!num || !statsName.some(t => t)) return;
-      const local = Object.entries(read.names.species).filter(([, n]) => n === num).map(([name]) => name);
-      const best = Math.max(0, ...statsName.flatMap(t => local.map(name => similarity(t, name))));
-      if (best < 0.4) mismatches++;
+    return read.pages.moves.some((m, i) => {
+      const a = bestSpecies(m.name, read.names);
+      const b = bestSpecies(read.pages.stats[i]?.name, read.names);
+      return a.score >= 0.75 && b.score >= 0.75 && a.num !== b.num;
     });
-    return mismatches >= 2;
   }
 
   const fields = slot => [slot.species, slot.item, slot.ability, ...(slot.moves || []), slot.nature, slot.sps].filter(Boolean);
@@ -217,10 +231,13 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
   function card(slot, i) {
     const species = slot.species;
     const info = dex.species[species.value];
-    const speciesControl = control(species, species.options.map(o => o.value),
+    // An empty slot always offers the list (also after the user chose to leave it out).
+    const speciesControl = control(species.value ? species : {...species, sure: false}, species.options.map(o => o.value),
       Object.keys(dex.species).filter(n => !dex.species[n].formats || dex.species[n].formats.includes(format)), value => {
         overrides[i] = value;
-        slots = build();
+        // Re-read only this slot: the others keep any corrections already made.
+        const old = slots;
+        slots = build().map((slot, j) => (j === i ? slot : old[j]));
         status.textContent = summary();
         renderResults();
       }, '(not read)');
@@ -254,13 +271,20 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
     const nature = slot.nature.sure
       ? h('span', null, natureLabel(slot.nature.value))
       : h('select', {class: 'tb-input tb-shot-check', title: 'The stat numbers fit more than one nature',
-        onchange: e => { slot.nature.value = e.target.value; }},
+        onchange: e => {
+          // Work the Stat Points out again for the chosen nature.
+          slot.nature.value = e.target.value;
+          const fit = fitNature(dex.species[slot.species.value].stats, slot.readStats, dex.natures[e.target.value]);
+          slot.sps = {value: fit.sps, sure: !fit.unsure.length, unsure: fit.unsure};
+          line.replaceWith(statsLine(slot));
+        }},
       Object.keys(dex.natures).map(n => h('option', {value: n, selected: n === slot.nature.value || null}, natureLabel(n))));
-    return h('div', {class: 'tb-shot-line'}, nature,
+    const line = h('div', {class: 'tb-shot-line'}, nature,
       h('span', {
         class: slot.sps.sure ? 'tb-small' : 'tb-small tb-shot-check',
         title: slot.sps.sure ? null : `Check after importing: ${slot.sps.unsure.map(s => STAT_LABEL[s]).join(', ')} didn’t add up`,
       }, sps));
+    return line;
   }
 
   /** Plain text when read clearly; otherwise a highlighted list: likely options first, then everything. */

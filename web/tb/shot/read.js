@@ -101,14 +101,18 @@ function pick(candidates, scores, read, {accept = ACCEPT} = {}) {
   const ok = top && top.score >= accept;
   return {
     value: ok ? top.value : '',
-    // Sure: a close match well ahead of the next option, or an exact one (Garchompite, not Garchompite Z).
-    sure: !!ok && top.score >= SURE && (!next || top.score - next.score >= 0.15 || top.score >= 0.98),
+    // Sure: a close match well ahead of the next option, or the only exact one (Garchompite read
+    // exactly beats Garchompite Z, unless another reading matched Garchompite Z exactly too).
+    sure: !!ok && top.score >= SURE &&
+      (!next || top.score - next.score >= 0.15 || (top.score >= 0.98 && next.score < 0.98)),
     options: options.slice(0, 8),
     read,
   };
 }
 
-const readText = texts => texts.find(t => normalize(t)) || '';
+const readText = texts => (texts || []).find(t => normalize(t)) || '';
+/** Nothing there to read (no ink in the box), as opposed to ink that couldn't be read (''). */
+const blank = texts => !texts || texts.every(t => t == null);
 
 // ---- Stats ----
 
@@ -122,17 +126,49 @@ function statValue(stat, base, sp, nature) {
   return Math.floor((base + sp + 20) * multiplier(nature, stat));
 }
 
-function spFor(stat, base, value, nature) {
-  for (let sp = 0; sp <= MAX_SP; sp++) if (statValue(stat, base, sp, nature) === value) return sp;
-  return null;
+/** Every SP that gives this stat (a lowered stat can round two neighbouring SPs to the same value). */
+function spsFor(stat, base, value, nature) {
+  const out = [];
+  for (let sp = 0; sp <= MAX_SP; sp++) if (statValue(stat, base, sp, nature) === value) out.push(sp);
+  return out;
 }
 
 const numbers = (texts, max) => [...new Set(texts.map(t => String(t || '').replace(/\D/g, ''))
   .filter(Boolean).map(Number).filter(n => n <= max))];
 
 /**
+ * Stat Points for one nature: per stat, the SP that gives the value read and agrees with the SP
+ * read (2 points), else one that gives the value (1 point), else the SP read (0, unsure).
+ * Returns {sps, score, unsure: [stats that didn't add up]}.
+ */
+export function fitNature(stats, readStats, nature) {
+  let score = 0;
+  const sps = {};
+  const unsure = [];
+  for (const stat of STATS) {
+    const values = numbers(readStats[stat]?.value || [], 999);
+    const spReads = numbers(readStats[stat]?.sp || [], MAX_SP);
+    const fromValues = values.flatMap(v => spsFor(stat, stats[stat], v, nature));
+    const agreed = fromValues.find(sp => spReads.includes(sp));
+    if (agreed != null) {
+      score += 2;
+      sps[stat] = agreed;
+    } else if (fromValues.length) {
+      score += 1;
+      sps[stat] = fromValues[0];
+      unsure.push(stat);
+    } else {
+      sps[stat] = spReads[0] ?? 0;
+      unsure.push(stat);
+    }
+  }
+  if (STATS.reduce((t, s) => t + sps[s], 0) > MAX_TOTAL_SP) score -= 6;
+  return {sps, score, unsure};
+}
+
+/**
  * Best nature and Stat Points for a forme from the Stats page numbers.
- * Returns {nature, sps, fit (0..1), sure, unsure: [stats that didn't add up]}.
+ * Returns {nature, sps, fit (0..1), natureSure, sure, unsure: [stats that didn't add up]}.
  */
 export function solveStats(stats, readStats, natures) {
   let best = null;
@@ -141,27 +177,7 @@ export function solveStats(stats, readStats, natures) {
     const key = `${nature.plus || ''}/${nature.minus || ''}`;
     if (tried.has(key)) continue; // the 5 neutral natures are the same
     tried.add(key);
-    let score = 0;
-    const sps = {};
-    const unsure = [];
-    for (const stat of STATS) {
-      const values = numbers(readStats[stat]?.value || [], 999);
-      const spReads = numbers(readStats[stat]?.sp || [], MAX_SP);
-      const fromValues = values.map(v => spFor(stat, stats[stat], v, nature)).filter(sp => sp != null);
-      const agreed = fromValues.find(sp => spReads.includes(sp));
-      if (agreed != null) {
-        score += 2;
-        sps[stat] = agreed;
-      } else if (fromValues.length) {
-        score += 1;
-        sps[stat] = fromValues[0];
-        unsure.push(stat);
-      } else {
-        sps[stat] = spReads[0] ?? 0;
-        unsure.push(stat);
-      }
-    }
-    if (STATS.reduce((t, s) => t + sps[s], 0) > MAX_TOTAL_SP) score -= 6;
+    const {sps, score, unsure} = fitNature(stats, readStats, nature);
     const result = {nature: name, neutral: !nature.plus, sps, score, unsure};
     if (!best || score > best.score || (score === best.score && result.neutral && !best.neutral)) {
       if (best && score === best.score) result.tie = true;
@@ -180,14 +196,26 @@ export function solveStats(stats, readStats, natures) {
 
 // ---- Team ----
 
-/** The in-game Team ID: 10 letters and digits after the (localized) "Team ID" label. */
+/**
+ * The in-game Team ID: exactly 10 letters and digits after the (localized) "Team ID:" label. The
+ * part after the colon (or, if the colon wasn't read, the last word) must be the whole ID, so a
+ * misread never borrows letters from the label.
+ */
 export function parseTeamId(texts) {
   for (const t of texts) {
-    const cleaned = String(t || '').toUpperCase().replace(/[^A-Z0-9:：]/g, '');
-    const m = /([A-Z0-9]{10})$/.exec(cleaned.split(/[:：]/).pop());
-    if (m) return m[1];
+    const text = String(t || '').toUpperCase().trim();
+    const token = /[:：]/.test(text) ? text.split(/[:：]/).pop() : text.split(/\s+/).pop();
+    const id = token.replace(/\s+/g, '');
+    if (/^[A-Z0-9]{10}$/.test(id)) return id;
   }
   return '';
+}
+
+/** The most likely species (national dex number) for some name readings, with its score. */
+export function bestSpecies(texts, names) {
+  let best = {num: null, score: 0};
+  for (const [num, score] of scoreTable(texts || [], names.species)) if (score > best.score) best = {num, score};
+  return best;
 }
 
 const NEUTRAL = 'Hardy';
@@ -195,7 +223,7 @@ const NEUTRAL = 'Hardy';
 /**
  * pages: {moves?: [panel reads], stats?: [panel reads]} where a panel read is {fieldKey: [texts]}.
  * ctx: {dex, names (one language), format, usageOrder: [species names, most used first]}.
- * overrides: {slotIndex: species} the user picked in the preview.
+ * overrides: {slotIndex: species} the user picked in the preview ('' = leave the slot out).
  * Returns [{species, item, ability, moves: [4], nature, sps}] as field results (see pick()).
  */
 export function buildSlots(pages, ctx, overrides = {}) {
@@ -208,6 +236,7 @@ export function buildSlots(pages, ctx, overrides = {}) {
     const i = usageOrder.findIndex(u => u === name || dex.formes[u]?.base === name);
     return i < 0 ? 9999 : i;
   };
+  const megaHolders = new Set(Object.values(dex.items).flatMap(it => Object.keys(it.megaStone || {})));
   const slots = [];
   for (let i = 0; i < count; i++) {
     const m = pages.moves?.[i] || null;
@@ -217,6 +246,10 @@ export function buildSlots(pages, ctx, overrides = {}) {
     const abilityScores = m ? scoreTable(m.ability, names.abilities) : new Map();
     const moveScores = m ? [0, 1, 2, 3].map(k => scoreTable(m[`move${k}`], names.moves)) : [];
     const readStats = st ? Object.fromEntries(STATS.map(s => [s, {value: st[`${s}.value`], sp: st[`${s}.sp`]}])) : null;
+    if (overrides[i] === '') {
+      slots.push({species: {value: '', sure: true, options: [], read: readText(nameTexts)}});
+      continue;
+    }
 
     // Pick the forme that best explains everything: its name, ability, moves and stats.
     const ranked = formes.map(([name, s]) => {
@@ -241,9 +274,11 @@ export function buildSlots(pages, ctx, overrides = {}) {
       slots.push(slot);
       continue;
     }
-    // Formes that differ in something that matters (not just looks) and fit equally well: ask.
-    const same = (a, b) => JSON.stringify([a.stats, a.types, a.abilities]) === JSON.stringify([b.stats, b.types, b.abilities]);
-    const rivals = ranked.filter(r => r !== top && r.s.num === top.s.num && top.total - r.total < 0.05 && !same(r.s, top.s));
+    // Formes that differ in something that matters and fit equally well: ask. Only looks-only formes
+    // (Vivillon patterns) count as the same; formes with their own Mega (Tatsugiri) don't.
+    const same = (a, b) => !megaHolders.has(a.name) && !megaHolders.has(b.name) &&
+      JSON.stringify([a.s.stats, a.s.types, a.s.abilities]) === JSON.stringify([b.s.stats, b.s.types, b.s.abilities]);
+    const rivals = ranked.filter(r => r !== top && r.s.num === top.s.num && top.total - r.total < 0.05 && !same(r, top));
     slot.species = {
       value: top.name,
       sure: !!chosen || (top.nameScore >= SURE && !rivals.length),
@@ -255,10 +290,10 @@ export function buildSlots(pages, ctx, overrides = {}) {
 
     if (m) {
       slot.ability = pick(s.abilities, abilityScores, readText(m.ability), {accept: s.abilities.length <= 3 ? 0.3 : ACCEPT});
-      const itemRead = readText(m.item);
-      slot.item = itemRead
-        ? pick(legalItems, scoreTable(m.item, names.items), itemRead)
-        : {value: '', sure: true, options: [], read: ''};
+      // An empty box is no item; text that couldn't be read is left blank for the user to fill in.
+      slot.item = blank(m.item)
+        ? {value: '', sure: true, options: [], read: ''}
+        : pick(legalItems, scoreTable(m.item, names.items), readText(m.item));
       // Moves: each one once; when two fields want the same move, the better match keeps it.
       const moveFields = [0, 1, 2, 3].map(k => pick(s.moves, moveScores[k], readText(m[`move${k}`])));
       const order = [0, 1, 2, 3].sort((a, b) =>
@@ -266,7 +301,7 @@ export function buildSlots(pages, ctx, overrides = {}) {
       const taken = new Set();
       for (const k of order) {
         const f = moveFields[k];
-        if (!f.read) { f.value = ''; f.sure = true; continue; }
+        if (blank(m[`move${k}`])) { f.value = ''; f.sure = true; continue; }
         const free = f.options.filter(o => !taken.has(o.value));
         if (f.value && taken.has(f.value)) {
           f.value = free[0] && free[0].score >= ACCEPT ? free[0].value : '';
@@ -277,6 +312,7 @@ export function buildSlots(pages, ctx, overrides = {}) {
       slot.moves = moveFields;
     }
     if (top.stats) {
+      slot.readStats = readStats; // to refit the Stat Points if the user picks another nature
       slot.nature = {value: top.stats.nature, sure: top.stats.natureSure, options: [], read: ''};
       slot.sps = {value: top.stats.sps, sure: top.stats.sure, unsure: top.stats.unsure};
     } else {

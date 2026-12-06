@@ -6,6 +6,8 @@ import {MOVES_FIELDS, STATS_FIELDS, TEAM_ID_BOX, VARIANTS, analyze, extractField
 
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
 const TESSERACT_SRI = 'sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM';
+const WORKER = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js';
+const START_TIMEOUT = 120000; // downloading the engine and language data on a slow connection
 
 /** Game languages: our names file, Tesseract's language, and how the language calls itself. */
 export const GAME_LANGS = [
@@ -76,6 +78,36 @@ function toCanvas(crop) {
   return canvas;
 }
 
+/** Thrown when the read was cancelled (dialog closed, language or screenshots changed). */
+export class Cancelled extends Error {}
+
+// Workers are started from one same-origin script that loads the CDN worker; Tesseract would
+// otherwise make (and never release) a new Blob URL for every worker.
+let workerUrl = null;
+
+/** Starts a worker, failing cleanly if its language data can't be loaded (Tesseract may hang then). */
+function startWorker(Tesseract, lang) {
+  workerUrl ||= URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(WORKER)});`], {type: 'text/javascript'}));
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = err => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err || new Error('Could not download the text recognition data. Check your internet connection.'));
+    };
+    const timer = setTimeout(() => fail(), START_TIMEOUT);
+    Tesseract.createWorker(lang, 1, {workerPath: workerUrl, workerBlobURL: false, errorHandler: () => fail()})
+      .then(worker => {
+        // Started after we gave up on it: stop it again.
+        if (settled) return worker.terminate();
+        settled = true;
+        clearTimeout(timer);
+        resolve(worker);
+      }, () => fail());
+  });
+}
+
 const SINGLE_LINE = '7';
 const DIGITS = '0123456789';
 const ID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:';
@@ -83,20 +115,25 @@ const ID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:';
 /**
  * Reads every field of the given screenshots.
  * shots: [{image, kind, panels, topBar}] (kind 'moves' or 'stats'); lang: a GAME_LANGS id.
- * onProgress(message, done, total). Returns {pages: {moves?, stats?}, teamIdTexts}.
+ * onProgress(message, done, total); cancelled(): true once the result is no longer wanted (the read
+ * then stops and throws Cancelled). Returns {pages: {moves?, stats?}, teamIdTexts}; a field's texts
+ * are null where its box had nothing in it.
  */
-export async function readShots(shots, lang, onProgress = () => {}) {
+export async function readShots(shots, lang, onProgress = () => {}, cancelled = () => false) {
   const {tess} = GAME_LANGS.find(l => l.id === lang) || GAME_LANGS[0];
+  const check = () => { if (cancelled()) throw new Cancelled('Cancelled'); };
   onProgress('Downloading the text recognition engine (first time only)…', 0, 1);
   const Tesseract = await loadLibrary();
+  check();
   onProgress('Loading the language data (first time only)…', 0, 1);
   // One worker reads names in the game's language; one reads numbers and the Team ID (English data
   // reads digits and Latin letters best, whatever the game language).
-  const [text, numbers] = await Promise.all([
-    Tesseract.createWorker(tess, 1),
-    Tesseract.createWorker('eng', 1),
-  ]);
+  const started = await Promise.allSettled([startWorker(Tesseract, tess), startWorker(Tesseract, 'eng')]);
+  const [text, numbers] = started.map(r => (r.status === 'fulfilled' ? r.value : null));
   try {
+    const failed = started.find(r => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    check();
     await text.setParameters({tessedit_pageseg_mode: SINGLE_LINE, preserve_interword_spaces: '1'});
     await numbers.setParameters({tessedit_pageseg_mode: SINGLE_LINE, tessedit_char_whitelist: ID_CHARS});
     const jobs = [];
@@ -127,6 +164,7 @@ export async function readShots(shots, lang, onProgress = () => {}) {
     let done = 0;
     let digitsOnly = false;
     for (const job of jobs) {
+      check();
       onProgress('Reading the screenshots…', done, jobs.length);
       const crop = extractField(job.image, job.box, job.rel, job.field, job.variant);
       let result = '';
@@ -138,13 +176,13 @@ export async function readShots(shots, lang, onProgress = () => {}) {
         }
         result = (await worker.recognize(toCanvas(crop))).data.text.trim();
       }
-      job.done(result);
+      job.done(crop ? result : null);
       done++;
     }
     onProgress('Done.', jobs.length, jobs.length);
     return {pages, teamIdTexts};
   } finally {
-    text.terminate();
-    numbers.terminate();
+    text?.terminate();
+    numbers?.terminate();
   }
 }
