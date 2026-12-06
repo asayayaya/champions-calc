@@ -13,7 +13,7 @@ import {allowedAbilities} from './tb/legality.js';
 import {STORAGE_KEY, emptySet, loadStore, newTeam, saveStore, touch} from './tb/store.js';
 import {fetchPokepaste, parseTeam, pokepasteId} from './tb/text.js';
 import {decodeImage} from './tb/shot/ocr.js';
-import {describePanel, findPreviewPanels, rankPanel, readGender, readTypes} from './tb/shot/preview.js';
+import {describePanel, findPreviewPanels, isSure, rankPanel, readGender, readTypes} from './tb/shot/preview.js';
 
 const Ext = window.Ext;
 const LEGACY = {hp: 'hp', atk: 'at', def: 'df', spa: 'sa', spd: 'sd', spe: 'sp'};
@@ -516,8 +516,8 @@ function loadSpriteData() {
 }
 
 /** The opponent's set for a species: its most used Usage Composite set (or just the species). */
-function screenshotSet(name) {
-  const entry = usageList(Ext.getFormat()).find(e => e.name === name || dex.formes[e.name]?.base === name);
+function screenshotSet(name, format) {
+  const entry = usageList(format).find(e => e.name === name || dex.formes[e.name]?.base === name);
   if (entry) return usageToSet(entry);
   const set = emptySet(name);
   set.ability = dex.species[name]?.abilities[0] || '';
@@ -530,7 +530,7 @@ function openScreenshotDialog() {
   const usageOrder = usageList(format).map(e => e.name);
   let columns = null; // per team shown: per panel, its candidates best first
   let column = 0;
-  let picks = [];
+  let picksByColumn = []; // the chosen Pokémon per team shown (kept when switching between them)
   let runId = 0;
   const fileInput = h('input', {type: 'file', accept: 'image/*', hidden: true,
     onchange: () => { if (fileInput.files[0]) read(fileInput.files[0]); fileInput.value = ''; }});
@@ -576,7 +576,7 @@ function openScreenshotDialog() {
     status.textContent = 'Reading the screenshot…';
     try {
       const [img, sprites] = await Promise.all([decodeImage(file), loadSpriteData()]);
-      if (id !== runId) return;
+      if (id !== runId || !d.open) return;
       const found = findPreviewPanels(img);
       if (!found.length) {
         throw new Error('This doesn\u2019t look like a team preview (a column of crimson panels with the Pokémon and their type icons).');
@@ -584,6 +584,7 @@ function openScreenshotDialog() {
       columns = found.map(panels => panels.map(p => rankPanel(
         {types: readTypes(img, p), gender: readGender(img, p), picture: describePanel(img, p)},
         {dex, format, sprites, usageOrder})));
+      picksByColumn = columns.map(panels => panels.map(ranked => (ranked[0].typeMatch ? ranked[0].name : '')));
       // When both teams are in the screenshot, the opponent's is usually the one on the right.
       column = columns.length - 1;
       render();
@@ -595,12 +596,9 @@ function openScreenshotDialog() {
   function render() {
     list.textContent = '';
     otherButton.hidden = columns.length < 2;
-    picks = columns[column].map(ranked => ranked[0].typeMatch ? ranked[0].name : '');
+    const picks = picksByColumn[column];
     columns[column].forEach((ranked, i) => {
-      const [top, next] = ranked;
-      // Sure: its types matched and nothing else comes close (another Pokémon with the same types
-      // and a similar picture would).
-      const sure = top.typeMatch && (!next || top.score - next.score >= 0.08);
+      const sure = isSure(ranked);
       const image = h('span', {class: 'ext-shot-sprite'}, picks[i] ? sprite(picks[i]) : null);
       const likely = ranked.filter(r => r.typeMatch).slice(0, 6).map(r => r.name);
       const select = h('select', {
@@ -618,16 +616,25 @@ function openScreenshotDialog() {
       h('optgroup', {label: 'All'}, legal.filter(n => !likely.includes(n)).map(n => h('option', {value: n}, n))));
       list.append(h('div', {class: 'ext-shot-row'}, h('span', {class: 'ext-shot-num'}, i + 1), image, select));
     });
-    const unsure = columns[column].filter(r => !(r[0].typeMatch && (!r[1] || r[0].score - r[1].score >= 0.08))).length;
+    const unsure = columns[column].filter(r => !isSure(r)).length;
     status.textContent = unsure ? `${unsure} Pokémon ${unsure > 1 ? 'are' : 'is'} not certain (highlighted): please check.` : '';
     useButton.disabled = !picks.some(Boolean);
   }
 
   function apply() {
-    const slots = picks.filter(Boolean).map(screenshotSet);
-    opponent = {source: 'paste', teamId: null, pasted: {name: 'Opponent (screenshot)', slots}};
-    shiftOpponentMegaOff();
-    saveOpponent();
+    const slots = picksByColumn[column].filter(Boolean).map(name => screenshotSet(name, format));
+    const next = {source: 'paste', teamId: null, pasted: {name: 'Opponent (screenshot)', slots}};
+    // Save first: if the browser's storage is full, the current opponent stays as it was.
+    try {
+      localStorage.setItem(OPPONENT_KEY, JSON.stringify(next));
+    } catch (err) {
+      status.textContent = 'Could not save the team: this browser’s storage is full.';
+      return;
+    }
+    opponent = next;
+    try {
+      shiftOpponentMegaOff();
+    } catch (err) { /* leftover Mega switches of the old roster: harmless */ }
     registerAll();
     loaded.p2 = null;
     d.close();

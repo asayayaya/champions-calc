@@ -20,6 +20,8 @@ export const TYPE_COLORS = {
   Steel: [110, 158, 188], Water: [48, 127, 233],
 };
 
+const PANEL_RATIO = 2.6;
+
 const isCrimson = (r, g, b) => r >= 70 && g <= 35 && b <= 90 && r > 1.6 * b && r - g > 60;
 
 /** [start, end) runs where test(values[i]) holds, joining runs closer than joinGap. */
@@ -68,20 +70,11 @@ export function findPreviewPanels(img) {
     let bands = runs(rowFrac, v => v >= 0.35, 4, 2);
     const tallest = Math.max(0, ...bands.map(([a, b]) => b - a));
     bands = bands.filter(([a, b]) => b - a >= tallest * 0.7);
-    // The type icons make the right end of the panels less red, so the column run stops short:
-    // extend it to where the panels' crimson really ends (the same for every panel in a column).
-    const ends = [];
-    for (const [y0, y1] of bands) {
-      for (let y = y0 + 2; y < y1 - 2; y++) {
-        let r = -1, gap = 0;
-        for (let x = x1; x < Math.min(W, x1 + w * 0.4); x++) {
-          if (crimson(x, y)) { r = x; gap = 0; } else if (++gap > w * 0.05) break;
-        }
-        if (r >= 0) ends.push(r + 1);
-      }
-    }
-    ends.sort((a, b) => a - b);
-    const right = Math.max(x1, ends.length ? ends[Math.floor(ends.length * 0.75)] : x1);
+    // The type icons make the right end of the panels less red, so the column run stops short of
+    // the panel's edge, and scanning for the edge can run into red in the background. Panels have a
+    // fixed shape instead: 2.6 times as wide as they are tall.
+    const heights = bands.map(([a, b]) => b - a).sort((a, b) => a - b);
+    const right = Math.min(W, Math.max(x1, x0 + Math.round(PANEL_RATIO * heights[heights.length >> 1])));
     const panels = bands.map(([y0, y1]) => ({x: x0, y: y0, w: right - x0, h: y1 - y0}))
       .filter(p => p.w / p.h > 1.8 && p.w / p.h < 4);
     if (panels.length >= 2) columns.push(panels.slice(0, 6));
@@ -353,9 +346,23 @@ export function rankPanel(read, ctx) {
   // A gender icon rules out genderless Pokémon and the other gender's forme (Indeedee-F...).
   const genderOk = s => !read.gender || !s.gender || s.gender === 'MF' || s.gender === read.gender;
   return legal.map(([name, s]) => {
-    const typeMatch = types && [...s.types].sort().join('/') === types;
+    const typeMatch = !!types && [...s.types].sort().join('/') === types;
+    const hasPicture = !!sprites[name];
     const picture = compare(read.picture, sprites[name]);
-    const score = (typeMatch ? 1 : 0) + picture + (genderOk(s) ? 0 : -0.5) + 0.1 * (1 - usageRank(name));
-    return {name, score, typeMatch, picture};
+    const gender = genderOk(s);
+    const score = (typeMatch ? 1 : 0) + picture + (gender ? 0 : -0.5) + 0.1 * (1 - usageRank(name));
+    return {name, score, typeMatch, picture, hasPicture, genderOk: gender};
   }).sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Whether the best candidate can be used without a look: its types matched, it fits the gender
+ * icon, it is clearly ahead of the next one, and no other candidate with the same types is
+ * missing its reference picture (it couldn't be compared, so it might be the real one).
+ */
+export function isSure(ranked) {
+  const [top, next] = ranked;
+  if (!top || !top.typeMatch || !top.genderOk || !top.hasPicture) return false;
+  if (ranked.some(r => r !== top && r.typeMatch && r.genderOk && !r.hasPicture)) return false;
+  return !next || top.score - next.score >= 0.08;
 }

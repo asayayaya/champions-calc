@@ -14,6 +14,14 @@ import {describeRender} from '../../web/tb/shot/preview.js';
 const CSV = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon.csv';
 const RENDER = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${id}.png`;
 const toID = text => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const TIME_BUDGET = 5 * 60 * 1000; // downloading new renders: give up after this and use what we have
+const FETCH_TIMEOUT = 20000;
+// Where Showdown's default forme isn't PokéAPI's default form.
+const POKEAPI_NAME = {Maushold: 'maushold-family-of-three', 'Maushold-Four': 'maushold-family-of-four'};
+
+/** A descriptor as describeRender makes it (anything else in the cache is treated as missing). */
+const valid = d => !!d && typeof d.grid === 'string' && d.grid.length === 256 && Array.isArray(d.hist) &&
+  d.hist.length === 15 && typeof d.aspect === 'number';
 
 /** Minimal PNG decoder (8-bit RGBA / RGB / palette, not interlaced: what the HOME renders use). */
 export function decodePng(buf) {
@@ -59,7 +67,14 @@ export function decodePng(buf) {
   const rgba = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < width * height; i++) {
     if (type === 6) { rgba.set(px.subarray(i * 4, i * 4 + 4), i * 4); continue; }
-    if (type === 2) { rgba.set(px.subarray(i * 3, i * 3 + 3), i * 4); rgba[i * 4 + 3] = 255; continue; }
+    if (type === 2) {
+      rgba.set(px.subarray(i * 3, i * 3 + 3), i * 4);
+      // tRNS for RGB: one colour (16-bit samples) that is transparent
+      const keyed = trns && trns.length >= 6 && px[i * 3] === trns.readUInt16BE(0) &&
+        px[i * 3 + 1] === trns.readUInt16BE(2) && px[i * 3 + 2] === trns.readUInt16BE(4);
+      rgba[i * 4 + 3] = keyed ? 0 : 255;
+      continue;
+    }
     if (type === 3) {
       const k = px[i];
       rgba[i * 4] = palette[k * 3]; rgba[i * 4 + 1] = palette[k * 3 + 1]; rgba[i * 4 + 2] = palette[k * 3 + 2];
@@ -68,7 +83,8 @@ export function decodePng(buf) {
     }
     const g = px[i * channels];
     rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = g;
-    rgba[i * 4 + 3] = type === 4 ? px[i * 2 + 1] : 255;
+    const keyed = type === 0 && trns && trns.length >= 2 && g === trns.readUInt16BE(0);
+    rgba[i * 4 + 3] = type === 4 ? px[i * 2 + 1] : keyed ? 0 : 255;
   }
   return {width, height, rgba};
 }
@@ -77,6 +93,7 @@ export function decodePng(buf) {
 function idFinder(rows) {
   const byName = Object.fromEntries(rows.map(r => [toID(r.identifier), r]));
   return (name, num) => {
+    if (POKEAPI_NAME[name] && byName[toID(POKEAPI_NAME[name])]) return byName[toID(POKEAPI_NAME[name])].id;
     const id = toID(name);
     if (byName[id]) return byName[id].id;
     const prefixed = rows.filter(r => Number(r.species_id) === num && toID(r.identifier).startsWith(id));
@@ -87,7 +104,7 @@ function idFinder(rows) {
 }
 
 export async function buildSprites(dex, cacheDir) {
-  const res = await fetch(CSV);
+  const res = await fetch(CSV, {signal: AbortSignal.timeout(FETCH_TIMEOUT)});
   if (!res.ok) throw new Error(`pokemon.csv: HTTP ${res.status}`);
   const [head, ...lines] = (await res.text()).trim().split(/\r?\n/);
   const keys = head.split(',');
@@ -97,22 +114,40 @@ export async function buildSprites(dex, cacheDir) {
   const out = {};
   let fetched = 0;
   const failed = [];
+  const deadline = Date.now() + TIME_BUDGET;
+  const cached = file => {
+    try {
+      const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return valid(d) ? d : null;
+    } catch (err) {
+      return null; // missing, empty or broken: download again
+    }
+  };
   for (const [name, s] of Object.entries(dex.species)) {
     const id = findId(name, s.num);
     const file = path.join(cacheDir, `${id}.json`);
-    if (!fs.existsSync(file)) {
+    let d = cached(file);
+    if (!d) {
+      if (Date.now() > deadline) {
+        failed.push(`${name} (${id}): out of time`);
+        continue;
+      }
       try {
-        const png = await fetch(RENDER(id));
+        const png = await fetch(RENDER(id), {signal: AbortSignal.timeout(FETCH_TIMEOUT)});
         if (!png.ok) throw new Error(`HTTP ${png.status}`);
         const {width, height, rgba} = decodePng(Buffer.from(await png.arrayBuffer()));
-        fs.writeFileSync(file, JSON.stringify(describeRender(width, height, rgba)));
+        d = describeRender(width, height, rgba);
+        if (!valid(d)) throw new Error('empty picture');
+        // Write to a temporary file first, so a crash never leaves a half-written cache entry.
+        fs.writeFileSync(`${file}.tmp`, JSON.stringify(d));
+        fs.renameSync(`${file}.tmp`, file);
         fetched++;
       } catch (err) {
         failed.push(`${name} (${id}): ${err.message}`);
         continue;
       }
     }
-    out[name] = JSON.parse(fs.readFileSync(file, 'utf8'));
+    out[name] = d;
   }
   console.log(`Sprite descriptors: ${Object.keys(out).length} (${fetched} new)` +
     (failed.length ? `; missing ${failed.length}: ${failed.slice(0, 8).join(', ')}` : ''));
