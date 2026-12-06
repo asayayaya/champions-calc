@@ -48,11 +48,14 @@ jobs:
           fi
 
       # Team sheets of finished tournaments never change: keep them between runs so each day only
-      # downloads the new tournaments from Limitless.
-      - name: Restore cached tournament team sheets
+      # downloads the new tournaments from Limitless. The names (for the screenshot import) are kept
+      # so a day when PokéAPI is down can reuse yesterday's.
+      - name: Restore cached tournament team sheets and names
         uses: actions/cache@v4
         with:
-          path: data-cache/limitless
+          path: |
+            data-cache/limitless
+            data-cache/names
           key: limitless-${{ github.run_id }}
           restore-keys: limitless-
 

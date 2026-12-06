@@ -13,6 +13,7 @@ import {
   STORAGE_KEY, backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
 } from './store.js';
 import {exportSet, exportTeam, exportToPokepaste, fetchPokepaste, parseTeam, pokepasteId} from './text.js';
+import {openScreenshotImport} from './shot/ui.js';
 
 const SELECTED_KEY = 'ext.tb.selected';
 const SP_PRESETS = [
@@ -124,6 +125,7 @@ function renderTeams() {
     ))) : h('p', {class: 'tb-muted'}, 'No teams yet.'),
     h('div', {class: 'tb-team-tools'},
       h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'),
+      h('button', {class: 'tb-btn', onclick: () => openShots('new')}, 'Import screenshots'),
       h('button', {class: 'tb-btn', onclick: backup}, 'Backup all teams'),
       h('label', {class: 'tb-btn'}, 'Restore backup',
         h('input', {type: 'file', accept: '.json,application/json', hidden: true, onchange: restore})))
@@ -172,10 +174,11 @@ function renderMain() {
   if (!t) {
     els.main.append(h('div', {class: 'tb-empty'},
       h('h2', null, state.store.teams.length ? 'Pick a team on the left' : 'Build your first team'),
-      h('p', null, 'Start from scratch, or import a team from PokePaste or Showdown text.'),
+      h('p', null, 'Start from scratch, import a team from PokePaste or Showdown text, or read it from in-game screenshots.'),
       h('div', {class: 'tb-row'},
         h('button', {class: 'tb-btn tb-btn-primary', onclick: createTeam}, '+ New team'),
-        h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'))));
+        h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'),
+        h('button', {class: 'tb-btn', onclick: () => openShots('new')}, 'Import screenshots'))));
     return;
   }
   els.main.append(renderTeamHeader(t), renderTeamIssues(t), renderSlots(t));
@@ -833,11 +836,43 @@ function openImport(mode) {
     text, status,
     h('div', {class: 'tb-row tb-gap-sm'},
       h('button', {class: 'tb-btn tb-btn-primary', onclick: run}, 'Import'),
-      h('button', {class: 'tb-btn', onclick: () => dialog.close()}, 'Cancel')));
+      h('button', {class: 'tb-btn', onclick: () => dialog.close()}, 'Cancel'),
+      h('span', {class: 'tb-spacer'}),
+      h('button', {class: 'tb-btn', onclick: () => { dialog.close(); openShots(mode); }}, 'From in-game screenshots…')));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
   text.focus();
+}
+
+/** Import from in-game screenshots (shot/ui.js reads them; this puts the result in the store). */
+function openShots(mode) {
+  const t = mode === 'replace' ? team() : null;
+  const format = t ? t.format : (window.Ext ? window.Ext.getFormat() : 'Doubles');
+  openScreenshotImport({
+    title: t ? `Replace the Pokémon in "${t.name}" from screenshots` : 'Import a team from screenshots',
+    format,
+    confirmLabel: t ? 'Replace Pokémon' : 'Add team',
+    onImport: ({sets, teamId}) => {
+      let target;
+      if (t) {
+        // The store may have been reloaded (another tab) while reading: use the current copy.
+        target = state.store.teams.find(x => x.id === t.id);
+        if (!target) throw new Error('This team was deleted in the meantime.');
+        target.slots = sets;
+        if (teamId) target.teamId = teamId;
+      } else {
+        target = newTeam(format, 'Imported team');
+        target.slots = sets;
+        target.teamId = teamId;
+        state.store.teams.push(target);
+      }
+      touch(target);
+      saveStore(state.store);
+      selectTeam(target.id);
+      toast(`Imported ${sets.length} Pokémon from screenshots.`);
+    },
+  });
 }
 
 // ---------------------------------------------------------------- start

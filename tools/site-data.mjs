@@ -2,6 +2,7 @@
 //   site/ext/data/dex.json         legality data for the team builder
 //   site/ext/data/usage.json       Usage Composite sets + top lists (both formats) and tournament sets
 //   site/ext/data/usage-sets.js    the same sets in the calc's own set format, loaded by the calc page
+//   site/ext/data/names/<lang>.json  official names per game language (screenshot import)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +33,9 @@ export function writeSiteData(site) {
   fs.mkdirSync(out, {recursive: true});
   fs.copyFileSync(path.join(DATA_CACHE, 'dex.json'), path.join(out, 'dex.json'));
   fs.copyFileSync(path.join(DATA_CACHE, 'usage.json'), path.join(out, 'usage.json'));
+
+  const names = path.join(DATA_CACHE, 'names');
+  if (fs.existsSync(names)) fs.cpSync(names, path.join(out, 'names'), {recursive: true});
 
   const dex = readJson(path.join(DATA_CACHE, 'dex.json'));
   const usage = readJson(path.join(DATA_CACHE, 'usage.json'));

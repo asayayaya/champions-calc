@@ -79,6 +79,15 @@ for (const format of ['Doubles', 'Singles']) {
 }
 check(index.includes('./ext/data/usage-sets.js?'), 'calc page loads our usage sets');
 
+// --- Names for the screenshot import (one file per game language). Missing names only break that
+// import, so this warns instead of stopping the deploy.
+for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'it']) {
+  const file = path.join(SITE, 'ext', 'data', 'names', `${lang}.json`);
+  const names = fs.existsSync(file) ? readJson(file) : null;
+  const ok = names && Object.keys(names.species).length > 100 && Object.keys(names.moves).length > 100;
+  console.log(`${ok ? 'ok  ' : 'WARN'} screenshot import names for ${lang}`);
+}
+
 // Tournament sets are optional (Limitless may be down), but whatever is there must be legal.
 const real = usageData.formats.Doubles?.real;
 if (real) {

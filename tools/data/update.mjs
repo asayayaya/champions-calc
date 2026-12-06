@@ -2,12 +2,14 @@
 //   dex.json    what is legal in the current regulation (from Pokémon Showdown)
 //   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats), plus real Doubles
 //               sets from tournament team sheets (Limitless) under formats.Doubles.real
+//   names/<lang>.json  official names per game language (PokéAPI), for the screenshot import
 // tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
 
 import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../lib.mjs';
 import {buildDex} from './legality.mjs';
+import {buildNames} from './names.mjs';
 import {regulationInfo} from './regulation.mjs';
 import {loadShowdown} from './showdown.mjs';
 import {buildRealSets} from './realsets.mjs';
@@ -43,6 +45,22 @@ try {
 } catch (err) {
   console.warn(`WARNING: tournament sets unavailable, using Usage Composite only: ${err.message}`);
   usage.Doubles.real = null;
+}
+
+// Names for the screenshot import. Optional too: if PokéAPI is down, keep the previous copy (the
+// daily workflow caches data-cache/names between runs).
+const namesDir = path.join(DATA_CACHE, 'names');
+if (!offline) {
+  try {
+    const names = await buildNames(dex);
+    fs.mkdirSync(namesDir, {recursive: true});
+    for (const [lang, file] of Object.entries(names)) {
+      fs.writeFileSync(path.join(namesDir, `${lang}.json`), JSON.stringify(file));
+    }
+  } catch (err) {
+    console.warn(`WARNING: names unavailable (${err.message}); ` +
+      (fs.existsSync(namesDir) ? 'keeping the previous copy.' : 'the screenshot import will not work.'));
+  }
 }
 
 fs.writeFileSync(path.join(DATA_CACHE, 'dex.json'), JSON.stringify({...meta, ...dex}));

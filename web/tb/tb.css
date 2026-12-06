@@ -268,3 +268,35 @@ tr.tb-invalid th, tr.tb-invalid td { color: var(--tb-invalid); font-weight: bold
     border: 1px solid var(--tb-border); border-radius: 6px;
 }
 .tb-apply-parts label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+
+/* Screenshot import */
+.tb-spacer { flex: 1; }
+.tb-dialog.tb-shot { width: min(920px, 94vw); }
+.tb-shot-lang { flex-direction: row; align-items: center; gap: 8px; }
+.tb-shot-lang > span:first-child { font-size: 12px; white-space: nowrap; }
+.tb-shot-lang select { width: auto; }
+.tb-shot-drop {
+    border: 2px dashed var(--tb-border); border-radius: 8px; padding: 14px; text-align: center;
+    color: var(--tb-muted); outline: none;
+}
+.tb-shot-drop:focus-visible, .tb-shot-over { border-color: var(--tb-accent); background: var(--tb-hover); }
+.tb-shot-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.tb-shot-thumbs:not(:empty) { margin-top: 10px; }
+.tb-shot-thumb {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 11px; color: var(--tb-text);
+}
+.tb-shot-thumb img { width: 160px; height: 90px; object-fit: cover; border-radius: 4px; border: 1px solid var(--tb-border); }
+.tb-shot-thumb.tb-shot-bad span { color: var(--tb-invalid); }
+.tb-shot-status { min-height: 1.3em; }
+.tb-shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.tb-shot-card { border: 1px solid var(--tb-border); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.tb-shot-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; }
+.tb-shot-num { color: var(--tb-muted); font-weight: normal; font-size: 11px; width: 10px; }
+.tb-shot-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tb-shot-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.tb-shot-value { padding: 2px 0; }
+.tb-shot-card select.tb-input { max-width: 100%; padding: 1px 4px; }
+.tb-shot-check { background: var(--tb-warn-bg); border-color: var(--tb-warn-border); color: var(--tb-warn-text); }
+span.tb-shot-check { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--tb-warn-border); }
+.tb-shot-actions { margin-top: 6px; }
