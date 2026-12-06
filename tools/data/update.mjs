@@ -3,6 +3,8 @@
 //   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats), plus real Doubles
 //               sets from tournament team sheets (Limitless) under formats.Doubles.real
 //   names/<lang>.json  official names per game language (PokéAPI), for the screenshot import
+//   sprites.json  picture descriptors of every legal Pokémon (PokéAPI's HOME renders), for the
+//                 calc's team preview screenshot import
 // tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
 
 import fs from 'node:fs';
@@ -10,6 +12,7 @@ import path from 'node:path';
 import {ROOT} from '../lib.mjs';
 import {buildDex} from './legality.mjs';
 import {buildNames} from './names.mjs';
+import {buildSprites} from './sprites.mjs';
 import {regulationInfo} from './regulation.mjs';
 import {loadShowdown} from './showdown.mjs';
 import {buildRealSets} from './realsets.mjs';
@@ -60,6 +63,18 @@ if (!offline) {
   } catch (err) {
     console.warn(`WARNING: names unavailable (${err.message}); ` +
       (fs.existsSync(namesDir) ? 'keeping the previous copy.' : 'the screenshot import will not work.'));
+  }
+}
+
+// Picture descriptors for the team preview import. Optional as well: keep the previous file if
+// PokéAPI's sprites can't be fetched (the workflow caches it).
+if (!offline) {
+  try {
+    const sprites = await buildSprites(dex, path.join(DATA_CACHE, 'sprites'));
+    fs.writeFileSync(path.join(DATA_CACHE, 'sprites.json'), JSON.stringify(sprites));
+  } catch (err) {
+    console.warn(`WARNING: sprite descriptors unavailable (${err.message}); ` +
+      (fs.existsSync(path.join(DATA_CACHE, 'sprites.json')) ? 'keeping the previous copy.' : 'the team preview import will not work.'));
   }
 }
 

@@ -81,6 +81,8 @@ export function buildDex(sim, formatIds) {
     const entry = {
       num: species.num, types: species.types, stats: stats(species), abilities, moves,
       sprite: species.spriteid, formats,
+      // 'M' / 'F' (one gender only), 'N' (genderless) or 'MF': the screenshot import checks the gender icon.
+      gender: species.gender || 'MF',
     };
     if (species.requiredItem) entry.requiredItem = species.requiredItem;
 

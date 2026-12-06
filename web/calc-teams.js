@@ -4,14 +4,16 @@
 //    first in the Pokémon search for its format.
 //  - Left strip (beside Pokémon 1): one of your teams, 6 slots; click to load into Pokémon 1.
 //    Changes made in the calc are temporary until you press "Save to team".
-//  - Right strip (beside Pokémon 2): the opponent's team: pasted (PokePaste/text), one of your saved
-//    teams, or built from usage sets; click to load into Pokémon 2.
+//  - Right strip (beside Pokémon 2): the opponent's team: pasted (PokePaste/text), read from a team
+//    preview screenshot, one of your saved teams, or built from usage sets; click to load into Pokémon 2.
 //  - A Pokémon holding its Mega Stone loads as its Mega forme; the "Mega" chip switches it back.
 
 import {FORMAT_LABEL, battleForme, dex, loadData, resolveSpecies, spriteUrls, usageList} from './tb/data.js';
 import {allowedAbilities} from './tb/legality.js';
 import {STORAGE_KEY, emptySet, loadStore, newTeam, saveStore, touch} from './tb/store.js';
 import {fetchPokepaste, parseTeam, pokepasteId} from './tb/text.js';
+import {decodeImage} from './tb/shot/ocr.js';
+import {describePanel, findPreviewPanels, rankPanel, readGender, readTypes} from './tb/shot/preview.js';
 
 const Ext = window.Ext;
 const LEGACY = {hp: 'hp', atk: 'at', def: 'df', spa: 'sa', spd: 'sd', spe: 'sp'};
@@ -399,6 +401,7 @@ function renderOpponentStrip() {
   if (!team) {
     el.append(h('div', {class: 'ext-strip-actions'},
       h('button', {class: 'ext-strip-btn', onclick: openPasteDialog}, 'Paste'),
+      h('button', {class: 'ext-strip-btn', title: 'Read their team from a team preview screenshot', onclick: openScreenshotDialog}, 'Screenshot'),
       h('button', {class: 'ext-strip-btn', disabled: slots.length >= 6, onclick: openUsageDialog}, '+ Usage'),
       h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: saveOpponentAsTeam}, 'Save as team'),
       h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: clearOpponent}, 'Clear')));
@@ -495,6 +498,142 @@ function openUsageDialog() {
   const d = dialog(`Add from ${FORMAT_LABEL[Ext.getFormat()]} usage (Usage Composite sets)`, [search, list],
     [h('button', {class: 'ext-strip-btn', onclick: () => d.close()}, 'Done')]);
   search.focus();
+}
+
+// ---- Opponent from a team preview screenshot (tb/shot/preview.js does the reading) ----
+
+let spriteData = null;
+
+function loadSpriteData() {
+  spriteData ||= fetch('./ext/data/sprites.json').then(res => {
+    if (!res.ok) throw new Error('The picture data for screenshots is missing on the site today. Try again tomorrow.');
+    return res.json();
+  }).catch(err => {
+    spriteData = null;
+    throw err;
+  });
+  return spriteData;
+}
+
+/** The opponent's set for a species: its most used Usage Composite set (or just the species). */
+function screenshotSet(name) {
+  const entry = usageList(Ext.getFormat()).find(e => e.name === name || dex.formes[e.name]?.base === name);
+  if (entry) return usageToSet(entry);
+  const set = emptySet(name);
+  set.ability = dex.species[name]?.abilities[0] || '';
+  return set;
+}
+
+function openScreenshotDialog() {
+  const format = Ext.getFormat();
+  const legal = Object.keys(dex.species).filter(n => !dex.species[n].formats || dex.species[n].formats.includes(format)).sort();
+  const usageOrder = usageList(format).map(e => e.name);
+  let columns = null; // per team shown: per panel, its candidates best first
+  let column = 0;
+  let picks = [];
+  let runId = 0;
+  const fileInput = h('input', {type: 'file', accept: 'image/*', hidden: true,
+    onchange: () => { if (fileInput.files[0]) read(fileInput.files[0]); fileInput.value = ''; }});
+  const drop = h('div', {class: 'ext-shot-drop', tabindex: 0},
+    'Drop the team preview screenshot here, paste it (Ctrl+V), or ',
+    h('button', {class: 'ext-shot-link', onclick: () => fileInput.click()}, 'choose a file'), '.');
+  const status = h('p', {class: 'ext-dialog-status'});
+  const list = h('div', {class: 'ext-shot-list'});
+  const useButton = h('button', {class: 'ext-strip-btn ext-strip-primary', disabled: true, onclick: apply}, 'Use this team');
+  const otherButton = h('button', {class: 'ext-strip-btn', hidden: true, onclick: () => {
+    column = (column + 1) % columns.length;
+    render();
+  }}, 'Other team in the screenshot');
+  const d = dialog('Opponent from a screenshot', [
+    h('p', {class: 'ext-shot-hint'}, 'The team preview before a battle (the six Pokémon with their type icons). The Pokémon are ' +
+      'recognised from their types, gender and picture, and get their Usage Composite set. Nothing is uploaded.'),
+    drop, fileInput, status, list,
+  ], [useButton, otherButton, h('button', {class: 'ext-strip-btn', onclick: () => d.close()}, 'Cancel')]);
+  d.addEventListener('close', () => { runId++; });
+  d.addEventListener('paste', e => {
+    const file = [...(e.clipboardData?.files || [])].find(f => !f.type || f.type.startsWith('image/'));
+    if (file) {
+      e.preventDefault();
+      read(file);
+    }
+  });
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('ext-shot-over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('ext-shot-over'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault();
+    drop.classList.remove('ext-shot-over');
+    const file = [...e.dataTransfer.files].find(f => !f.type || f.type.startsWith('image/'));
+    if (file) read(file);
+  });
+  drop.focus();
+
+  async function read(file) {
+    const id = ++runId;
+    columns = null;
+    list.textContent = '';
+    useButton.disabled = true;
+    otherButton.hidden = true;
+    status.textContent = 'Reading the screenshot…';
+    try {
+      const [img, sprites] = await Promise.all([decodeImage(file), loadSpriteData()]);
+      if (id !== runId) return;
+      const found = findPreviewPanels(img);
+      if (!found.length) {
+        throw new Error('This doesn\u2019t look like a team preview (a column of crimson panels with the Pokémon and their type icons).');
+      }
+      columns = found.map(panels => panels.map(p => rankPanel(
+        {types: readTypes(img, p), gender: readGender(img, p), picture: describePanel(img, p)},
+        {dex, format, sprites, usageOrder})));
+      // When both teams are in the screenshot, the opponent's is usually the one on the right.
+      column = columns.length - 1;
+      render();
+    } catch (err) {
+      if (id === runId) status.textContent = err.message;
+    }
+  }
+
+  function render() {
+    list.textContent = '';
+    otherButton.hidden = columns.length < 2;
+    picks = columns[column].map(ranked => ranked[0].typeMatch ? ranked[0].name : '');
+    columns[column].forEach((ranked, i) => {
+      const [top, next] = ranked;
+      // Sure: its types matched and nothing else comes close (another Pokémon with the same types
+      // and a similar picture would).
+      const sure = top.typeMatch && (!next || top.score - next.score >= 0.08);
+      const image = h('span', {class: 'ext-shot-sprite'}, picks[i] ? sprite(picks[i]) : null);
+      const likely = ranked.filter(r => r.typeMatch).slice(0, 6).map(r => r.name);
+      const select = h('select', {
+        class: 'ext-shot-select' + (sure ? '' : ' ext-shot-check'),
+        title: sure ? null : 'Not sure: check this one',
+        onchange: () => {
+          picks[i] = select.value;
+          image.textContent = '';
+          if (picks[i]) image.append(sprite(picks[i]));
+          useButton.disabled = !picks.some(Boolean);
+        },
+      },
+      h('option', {value: ''}, '(leave out)'),
+      likely.length ? h('optgroup', {label: 'Closest matches'}, likely.map(n => h('option', {value: n, selected: n === picks[i] || null}, n))) : null,
+      h('optgroup', {label: 'All'}, legal.filter(n => !likely.includes(n)).map(n => h('option', {value: n}, n))));
+      list.append(h('div', {class: 'ext-shot-row'}, h('span', {class: 'ext-shot-num'}, i + 1), image, select));
+    });
+    const unsure = columns[column].filter(r => !(r[0].typeMatch && (!r[1] || r[0].score - r[1].score >= 0.08))).length;
+    status.textContent = unsure ? `${unsure} Pokémon ${unsure > 1 ? 'are' : 'is'} not certain (highlighted): please check.` : '';
+    useButton.disabled = !picks.some(Boolean);
+  }
+
+  function apply() {
+    const slots = picks.filter(Boolean).map(screenshotSet);
+    opponent = {source: 'paste', teamId: null, pasted: {name: 'Opponent (screenshot)', slots}};
+    shiftOpponentMegaOff();
+    saveOpponent();
+    registerAll();
+    loaded.p2 = null;
+    d.close();
+    renderStrips();
+    toast(`Opponent: ${slots.length} Pokémon from the screenshot, with their Usage Composite sets.`);
+  }
 }
 
 function saveOpponentAsTeam() {

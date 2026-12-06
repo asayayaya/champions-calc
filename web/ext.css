@@ -354,3 +354,22 @@ input.sps.ext-over {
 .modeSelection {
     display: none !important;
 }
+
+/* ---- Opponent from a team preview screenshot ---- */
+.ext-shot-hint { margin: 0 0 8px; font-size: 12px; opacity: 0.8; }
+.ext-shot-drop {
+    padding: 14px;
+    border: 2px dashed var(--c-border);
+    border-radius: 8px;
+    text-align: center;
+    outline: none;
+}
+.ext-shot-drop:focus-visible, .ext-shot-over { border-color: #3b5bdb; background: var(--c-hover); }
+.ext-shot-link { border: 0; background: none; color: #3b5bdb; font: inherit; font-weight: bold; cursor: pointer; padding: 0; }
+.ext-shot-list { display: flex; flex-direction: column; gap: 4px; }
+.ext-shot-row { display: flex; align-items: center; gap: 8px; }
+.ext-shot-num { width: 12px; font-size: 11px; opacity: 0.6; }
+.ext-shot-sprite { display: inline-flex; width: 40px; height: 32px; align-items: center; justify-content: center; }
+.ext-shot-select { flex: 1; padding: 3px 4px; font: inherit; }
+.ext-shot-check { background: #fff3bf; border: 1px solid #f0c000; color: #5c4400; }
+html.ext-dark .ext-shot-check { background: #3d3412; border-color: #a08300; color: #ffe8a3; }

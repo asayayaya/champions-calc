@@ -3,6 +3,7 @@
 //   site/ext/data/usage.json       Usage Composite sets + top lists (both formats) and tournament sets
 //   site/ext/data/usage-sets.js    the same sets in the calc's own set format, loaded by the calc page
 //   site/ext/data/names/<lang>.json  official names per game language (screenshot import)
+//   site/ext/data/sprites.json     picture descriptors (team preview screenshot import)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +37,8 @@ export function writeSiteData(site) {
 
   const names = path.join(DATA_CACHE, 'names');
   if (fs.existsSync(names)) fs.cpSync(names, path.join(out, 'names'), {recursive: true});
+  const sprites = path.join(DATA_CACHE, 'sprites.json');
+  if (fs.existsSync(sprites)) fs.copyFileSync(sprites, path.join(out, 'sprites.json'));
 
   const dex = readJson(path.join(DATA_CACHE, 'dex.json'));
   const usage = readJson(path.join(DATA_CACHE, 'usage.json'));

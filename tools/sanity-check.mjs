@@ -87,6 +87,11 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
   const ok = names && Object.keys(names.species).length > 100 && Object.keys(names.moves).length > 100;
   console.log(`${ok ? 'ok  ' : 'WARN'} screenshot import names for ${lang}`);
 }
+{
+  const file = path.join(SITE, 'ext', 'data', 'sprites.json');
+  const ok = fs.existsSync(file) && Object.keys(readJson(file)).length > 100;
+  console.log(`${ok ? 'ok  ' : 'WARN'} picture descriptors for the team preview import`);
+}
 
 // Tournament sets are optional (Limitless may be down), but whatever is there must be legal.
 const real = usageData.formats.Doubles?.real;
