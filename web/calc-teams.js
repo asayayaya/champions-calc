@@ -490,7 +490,7 @@ function openUsageDialog() {
         renderStrips();
         if (opponent.pasted.slots.length >= 6) d.close();
         else toast(`Added ${e.name} (${opponent.pasted.slots.length}/6).`);
-      }}, sprite(e.name), h('span', null, e.name), h('span', {class: 'ext-usage-pct'}, `${Math.round(e.usage * 10) / 10}%`))));
+      }}, sprite(e.name), h('span', null, e.name), h('span', {class: 'ext-usage-pct'}, e.usage != null ? `${Math.round(e.usage * 10) / 10}%` : `#${e.rank} in-game`))));
     }
   };
   search.addEventListener('input', render);

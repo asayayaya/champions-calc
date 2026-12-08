@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../lib.mjs';
 import {buildDex} from './legality.mjs';
+import {fetchBattleData, loadCachedBattleData} from './battledata.mjs';
 import {buildNames} from './names.mjs';
 import {buildSprites} from './sprites.mjs';
 import {regulationInfo} from './regulation.mjs';
@@ -30,7 +31,22 @@ if (rejected.length) console.log(`Not legal (${rejected.length}):`, rejected.sli
 const generatedAt = new Date().toISOString();
 const meta = {generatedAt, regulation: info.regulation, showdown: {commit: showdown.commit, date: showdown.date}};
 
-const usage = await buildUsage(showdown.sim, dex, info);
+// In-game ranked data (championsbattledata.com). Optional: without it, Pikalytics + Smogon only.
+let battleData = null;
+const battleDataCache = path.join(DATA_CACHE, 'battledata');
+if (offline) {
+  // Offline: the last downloaded copy for this regulation, however old, so local builds match CI.
+  battleData = loadCachedBattleData({info, cacheDir: battleDataCache, maxDays: Infinity});
+  console.log(battleData ? `Offline: in-game battle data from ${battleData.fetchedAt.slice(0, 10)}` :
+    `WARNING: offline and no cached in-game battle data for Reg ${info.regulation}: Pikalytics + Smogon only`);
+} else {
+  try {
+    battleData = await fetchBattleData({sim: showdown.sim, ourDex: dex, info, cacheDir: battleDataCache});
+  } catch (err) {
+    console.warn(`WARNING: in-game battle data failed: ${err.message}`);
+  }
+}
+const usage = await buildUsage(showdown.sim, dex, info, battleData);
 
 // Real Doubles sets from tournament team sheets. Optional: if Limitless is down, the site keeps
 // working with Usage Composite sets only.
@@ -43,7 +59,7 @@ try {
 }
 try {
   usage.Doubles.real = await buildRealSets({
-    sim: showdown.sim, ourDex: dex, prevDex, info, cacheDir: path.join(DATA_CACHE, 'limitless'),
+    sim: showdown.sim, ourDex: dex, prevDex, info, cacheDir: path.join(DATA_CACHE, 'limitless'), battleData,
   });
 } catch (err) {
   console.warn(`WARNING: tournament sets unavailable, using Usage Composite only: ${err.message}`);

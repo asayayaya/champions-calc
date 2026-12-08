@@ -48,13 +48,14 @@ export function writeSiteData(site) {
     usageSets[format] = {};
     for (const [species, entry] of Object.entries(data.pokemon)) {
       usageSets[format][species] = toCalcSet(entry.set, dex,
-        {extFormat: format, extRegulation: entry.regulation, extUsage: entry.usage, extSpreadFrom: entry.spreadFrom});
+        {extFormat: format, extRegulation: entry.regulation, extUsage: entry.usage, extRank: entry.rank,
+          extSpreadFrom: entry.spreadFrom, extSpreadSource: entry.spreadSource});
     }
     if (data.real) {
       realSets[format] = {};
       for (const [species, entries] of Object.entries(data.real.pokemon)) {
         realSets[format][species] = entries.map(e => toCalcSet(e.set, dex, {
-          extFormat: format, extRegulation: e.regulation, extSpreadFrom: e.spreadFrom,
+          extFormat: format, extRegulation: e.regulation, extSpreadFrom: e.spreadFrom, extSpreadSource: e.spreadSource,
           extReal: {rank: e.rank, teams: e.teams, share: e.share},
         }));
       }

@@ -67,12 +67,18 @@ for (const format of ['Doubles', 'Singles']) {
   check(legal >= 150, `${format}: ${legal} legal species`);
   const sets = Object.entries(usageData.formats[format]?.pokemon || {});
   usageCounts[format] = sets.length;
+  // Sets with a measured usage % (Pikalytics / Smogon): the in-game data only has a ranking, and
+  // comes and goes with its site, so the drop check below only counts these.
+  usageCounts[`${format}Measured`] = sets.filter(([, entry]) => entry.usage != null).length;
   check(sets.length >= 20, `${format}: ${sets.length} Usage Composite sets`);
   const bad = sets.filter(([name, entry]) => {
     const forme = dexData.formes[name];
     const species = dexData.species[forme ? forme.base : name];
     if (!species || !species.formats.includes(format)) return true;
     if (!entry.set.moves.length || entry.set.moves.some(m => !species.moves.includes(m))) return true;
+    // Stat Points within the rules (32 per stat, 66 in all), whichever source they came from
+    const sps = Object.values(entry.set.sps || {});
+    if (sps.some(v => v > 32) || sps.reduce((a, b) => a + b, 0) > 66) return true;
     return entry.set.item && !dexData.items[entry.set.item];
   }).map(([name]) => name);
   check(!bad.length, `${format}: every usage set is legal${bad.length ? ` (not: ${bad.join(', ')})` : ''}`);
@@ -111,14 +117,27 @@ if (real) {
 const statusFile = path.join(SITE, 'ext', 'status.json');
 const status = readJson(statusFile);
 status.counts = {species: speciesCount, moves: moveCount, items: itemCount,
-  usageDoubles: usageCounts.Doubles, usageSingles: usageCounts.Singles};
+  usageDoubles: usageCounts.Doubles, usageSingles: usageCounts.Singles,
+  usageDoublesMeasured: usageCounts.DoublesMeasured, usageSinglesMeasured: usageCounts.SinglesMeasured,
+  usageInGame: !!(usageData.formats.Doubles?.sources?.battleData || usageData.formats.Singles?.sources?.battleData)};
 if (process.env.LIVE_STATUS_URL) {
   try {
     const res = await fetch(process.env.LIVE_STATUS_URL);
     if (res.ok) {
       const live = await res.json();
-      // Usage set counts legitimately move more (e.g. at a regulation change), so allow a bigger drop.
-      const maxDrop = {species: 0.15, moves: 0.15, items: 0.15, usageDoubles: 0.5, usageSingles: 0.5};
+      // Usage set counts legitimately move more, so allow a bigger drop; and none at all is checked
+      // across a regulation change (the new regulation starts with little data).
+      // Which usage count: the total when this run has the in-game data (it stands in for a source
+      // that is down); without it, only the sets with a measured usage %, and only where the live
+      // site had a meaningful number of them.
+      const maxDrop = {species: 0.15, moves: 0.15, items: 0.15};
+      if (live.regulation !== status.regulation) {
+        console.log(`(usage counts not compared: Reg ${live.regulation} live -> Reg ${status.regulation} now)`);
+      } else if (status.counts.usageInGame) {
+        Object.assign(maxDrop, {usageDoubles: 0.5, usageSingles: 0.5});
+      } else {
+        for (const key of ['usageDoublesMeasured', 'usageSinglesMeasured']) if (live.counts?.[key] >= 20) maxDrop[key] = 0.5;
+      }
       for (const [key, drop] of Object.entries(maxDrop)) {
         const before = live.counts?.[key];
         if (before) {

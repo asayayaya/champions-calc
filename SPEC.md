@@ -25,10 +25,18 @@
 - **Doubles 真實 set：** 來自 Limitless 比賽的公開隊伍表。
   - 只算當前 regulation、參賽至少 32 人、最近 30 天的比賽，所有參賽者的隊伍都算。
   - 道具、特性、4 個招式相同就算同一個 set，nature 取這組最常見的。每隻寶可夢取前 3 個。
-  - SP 用天梯數據裡同一寶可夢配同一 nature 最常見的分配來補，並標示 "SP: ladder estimate"。
+  - SP 的估算順序：
+    1. 遊戲內排位數據裡最常見、而且適合這個 set 的分配：nature 適合它（同上的規則），set 只有物理招式時物攻要投得不比特攻少，只有特殊招式時相反。
+    2. 當前 regulation 的 Smogon 天梯裡，同一寶可夢配同一 nature 最常見的分配。
+    3. 上一個 regulation 的 Smogon 天梯。
+    標示 "SP estimate"。
   - 新 regulation 至少有 100 支隊伍才切換。
   - **實作細節：**
-    - Limitless 很多當前 regulation 的比賽標成 "CUSTOM" 或沒有標示，所以依序用格式標籤、比賽名稱判斷。兩者都沒寫的話，至少 10% 的隊伍用了本 regulation 才開放的寶可夢或道具，才算當前 regulation。
+    - Limitless 很多當前 regulation 的比賽標成 "CUSTOM" 或沒有標示；新 regulation 剛開始時 Limitless 還沒有它的標籤，主辦會選上一個（Reg M-D 的比賽標成 "M-C"）。所以：
+      - 名稱寫明當前 regulation 的，一律算當前（名稱優先於標籤）。
+      - 標成上一個 regulation、但在換規則之後舉辦、名稱又沒寫上一個 regulation 的，當作不明。
+      - 其他按標籤，再按名稱判斷。
+      - 不明的：至少 10% 的隊伍用了本 regulation 才開放的寶可夢或道具，才算當前 regulation。
     - 每個 set 至少要 2 支隊伍用過才列出。
     - 比賽名稱寫明是 Scarlet/Violet（SV、Regulation I 這類單字母 regulation）的不算。
     - 每天最多向 Limitless 抓 80 場比賽的隊伍表；已快取的不算在內，30 天內的合格比賽全部計入。
@@ -36,20 +44,53 @@
     - Limitless 抓不到的話，那天就只顯示合成 set，不會讓整個更新失敗。
     - calc 裡的標示是 `Incineroar (Tournament #1 · 32 teams · SP estimate)`，team builder 裡可以展開看是哪些比賽。
 - **合成 set（兩種格式都有）：** 每個欄位取最常見的組合。
-  - 以 Pikalytics 每日數據為主，Smogon 月度統計做後備（1630 段，樣本不夠時用 1500）。
-  - 新 regulation 在 Pikalytics 有數據，而且該寶可夢使用率至少 1%，才切換。
-- **Singles 只有合成 set**，因為沒有比賽隊伍表可用。
+  - **來源：**
+    - Pikalytics 每日數據。
+    - Smogon 月度統計（1630 段，樣本不夠時用 1500）。
+    - 遊戲內排位數據：Pokémon Champions Battle Data（championsbattledata.com），每天鏡像遊戲自己的 Ranked Battle Data。
+  - **遊戲內排位數據（2026-12-09 加入）：**
+    - VGC（Doubles）和 BSS（Singles）都有，新 regulation 第一天就有數據，一天更新幾次。
+    - 每隻寶可夢有招式、道具、特性、nature、SP 分配（各自的 %）和排名位置；沒有使用率 %。
+    - 每天抓 3 個小檔案：`data/meta/index.json` 和當天的 Doubles、Singles。抓不到時改用它在 GitHub 的鏡像（Gheist23/pokemonbattledata）。
+    - **用哪一季：** 遊戲內的賽季（M9 = Reg M-D）約 4 週換一次，和 regulation 不同步。
+      - 只用在當前 regulation 開始前 6 天之內或之後才開始的賽季（state/regulation.json 的開始日期是我們第一次看到新 Showdown 格式的日子，可能比遊戲內晚一兩天）。新賽季還沒出現時（換規則當天的早上），那天不用，並在 log 裡警告。
+      - 新賽季第一天的檔案如果很薄（少於 150 隻），而上一季也在當前 regulation 內，就改用上一季最後一天。
+      - 數據超過 7 天沒更新，就當作沒有。
+    - **nature 和 SP：** 它的 nature 和 SP 是兩份分開的清單。適合一個 SP 分配的 nature：提升的那一項有投資（超過 4 點；2 點這種零頭不算），降低的那一項沒有投資（4 點以內）；中性 nature 都適合。每個分配配上適合的 nature 裡最常見的；都不適合時用中性 nature。速度分組也只算適合的 nature。
+    - **Mega：** 和 Pikalytics 一樣拆開（持有該 Mega Stone 至少 20%），但數據是按種類的，所以各形態共用同一份清單。同一種類拆出的形態偏向的攻擊方明顯不同時（物攻減特攻的差距相差至少 40），物理型的 Mega 形態只取物攻投得較多的 SP 分配和物理、變化招式，特殊型的 Mega 形態相反；招式來自 Pikalytics 或 Smogon 時也照樣篩選。例如 Charizard-Mega-X 取物理配置，Mega-Y 取特殊配置。原形態不篩選；本身明顯是物理型的形態不會被分成特殊型，反之亦然。
+    - **誰有合成 set：** 排名前 120 名，加上 Pikalytics 和 Smogon 使用率至少 1% 的。排名在 120 名之後、但上一個 regulation 有 set 的，也用這個 regulation 的遊戲內數據，不用舊的 set。
+    - **快取：** 只在 GitHub Actions 快取裡保留最近一天處理過的清單（不是原始檔），網站和 GitHub 鏡像都掛掉時最多沿用 3 天，並標示 "not updated today"。離線執行（--offline）不論多舊都用這份快取。
+    - **部署檢查：** 每日部署前比較 usage set 數量（最多減少 50%）。這次有遊戲內數據時比總數；沒有時只比有使用率 % 的 set，而且線上版本至少有 20 個才比。換 regulation 那天不比較。
+    - **使用條款：** 要求署名 "Battle data provided by Pokémon Champions Battle Data" 加連結，顯示在每頁的頂部和 team builder 的來源說明；不可轉存成鏡像或檔案庫。
+  - **每個欄位的優先順序：**
+    - 招式、道具、特性：Pikalytics → 當前 Smogon → 遊戲內數據。前面的來源缺某一欄時，那一欄用下一個來源的。
+    - nature + SP：遊戲內數據（每天更新，而且就是遊戲本身的天梯）→ 當前 Smogon → 上一個 regulation 的 Smogon。
+  - **使用率：** 有 Pikalytics 或 Smogon 的使用率就顯示 %；只有遊戲內數據的，顯示遊戲內排名，例如 "#5 in-game"。
+  - **排序：** 有使用率的按使用率；只有排名的接在後面，按排名；只有上一個 regulation 數據的排最後。
+  - 一隻寶可夢在新 regulation 有數據（Pikalytics 或 Smogon 使用率至少 1%，或在遊戲內數據的前 120 名；120 名之後但上一個 regulation 有 set 的也算），才切換成新 regulation 的 set。
+- **Singles 只有合成 set**，因為沒有比賽隊伍表可用。BSS 現在主要靠遊戲內排位數據（Pikalytics 沒有 BSS，Smogon 要等月底）。
 - **實作時查到的限制（2026-12-05）：**
-  - Pikalytics 只有招式、道具、特性，沒有 SP 和 nature，所以 SP 和 nature 一律來自 Smogon。
-  - Pikalytics 只有 VGC 的使用率前 50 名，而且沒有 BSS Reg M-D，所以 BSS 目前完全靠 Smogon。
-  - Smogon 每月 1 號左右才發布上個月的數據，所以新 regulation 頭一個月沒有 SP 數據：沿用上一個 regulation 的分配，並標示 "SPs from Reg X ladder"；新加入的寶可夢則標 "no SP data"。
+  - Pikalytics 只有招式、道具、特性，沒有 SP 和 nature（2026-12-09 起 SP 和 nature 改以遊戲內排位數據為主）。
+  - Pikalytics 只有 VGC 的使用率前 50 名，而且沒有 BSS Reg M-D，所以 BSS 在 2026-12-09 之前完全靠 Smogon，現在主要靠遊戲內排位數據。
+  - Smogon 每月 1 號左右才發布上個月的數據。新 regulation 的 nature 和 SP 現在從第一天起就來自遊戲內排位數據；只有遊戲內數據也沒有的寶可夢，才沿用上一個 regulation 的 Smogon 分配（標示 "SPs from Reg X ladder"），或標 "no SP data"。
   - Pikalytics 把 Mega 用戶併入原形態，所以拆開：持有某個 Mega Stone 至少 20% 的，各自成為一個 Mega set；不帶 Mega Stone 的也至少 20%，才保留原形態的 set。
 - **換 regulation 的空窗期：** 沿用上一個 regulation 在新規則下仍合法的 set，標示 "from Reg X"。
 - **合法清單：** 每天從 Showdown 的 Champions 數據生成。Mega 對應從 Mega Stone 的數據取（一顆石頭可對應多個形態，例如 Floette-Eternal → Floette-Mega、三種 Tatsugiri 各自的 Mega）。
 - **換 regulation 時** 記下真正的上一個 regulation 和它的 Showdown 格式（新系列如 N-A 無法從名字推算上一個）。
-- 合成 set 在 Pikalytics 缺某一欄（招式、道具或特性）時，那一欄改用 Smogon 的。Smogon 的 1% 使用率門檻只決定誰有合成 set，比賽 set 補 SP 時仍可查低於 1% 的寶可夢。
+- 合成 set 在 Pikalytics 缺某一欄（招式、道具或特性）時，那一欄依序改用當前 Smogon、遊戲內數據的。Smogon 的 1% 使用率門檻只決定誰有合成 set，比賽 set 補 SP 時仍可查低於 1% 的寶可夢。
 - SP 來自上一個 regulation 天梯的，calc dropdown 也標 "SPs from Reg X"。
 - 上游的 Smogon 分析 set、舊 regulation 的 set、上游自己的 usage set 全部隱藏，改用我們自己生成的數據。
+- **查過但不用的來源（2026-12-09）：**
+  - **Showdown replay：**
+    - BSS 的 replay 很少，而且沒有隊伍表。
+    - VGC 的 open team sheet 只有約 12% 的 Bo1 對戰有，而且 SP 欄位一律是空的。
+    - 可以考慮以後用來補 VGC 的完整 set 和 BSS 的使用率 %。
+  - **Smogon / pkmn：** 沒有比每月更快的數據。
+  - **Pikalytics：** 沒有 BSS（只有 Reg M-A），也沒有 JSON API。
+  - **官方：** 沒有公開的 Champions 對戰數據網站或 API。
+  - **Pikalytics 的 "Top on ladder"、op.gg、GameWith、yakkun、ChampDex：** 和 championsbattledata.com 是同一個上游。
+  - **pokemon-zone、Altema、LabMaus、Trainer Tower、RK9：** 擋爬蟲或沒有可用數據。
+  - **VGCPastes 試算表：** 有完整 SP，但只是自選的展示隊伍，數量少，每個 regulation 的分頁 ID 都要手動找。
 
 ## Calc
 - **搜尋 dropdown：**
@@ -102,7 +143,7 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
 
 ## v2（2026-12-05 開始）
 - **Speed Tiers 頁（`speed.html`）：** 自己隊伍的速度排在當前格式 usage 前 20/30/50 名（或全部）中間。
-  - 對手的速度來自 Smogon 的全部 spread（數據生成時先按 nature 的速度修正 + 速度 SP 合併）：每隻按「產生的速度值」分組，列出最常見的一組，加上佔 10% 以上的其他組（最多 3 行）。
+  - 對手的速度來自 usage 數據的全部 spread（遊戲內排位數據優先，否則 Smogon；數據生成時先按 nature 的速度修正 + 速度 SP 合併）：每隻按「產生的速度值」分組，列出最常見的一組，加上佔 10% 以上的其他組（最多 3 行）。遊戲內數據的 nature 和 SP 是分開的清單，所以每個 SP 分配按「適合它的 nature」的比例分到各個速度修正組（例如同一個 32 速分配，Jolly 和 Adamant 用戶各佔一部分）。
   - 10% 以上帶 Choice Scarf 的寶可夢多一行 Scarf 速度。沒有 SP 數據的列出最快（+Spe 32）和無投資兩行。
   - 可選 Trick Room（反向排序）、天氣或場地（只對特性是 Chlorophyll、Swift Swim 等的寶可夢加倍）、雙方各自的速度等級、Tailwind、麻痺；可選「每隻都加一行最快速度」。
   - 頂部摘要：自己每隻寶可夢比多少隻快、同速、慢（對每隻對手最常見的速度）。點摘要裡的寶可夢會捲到表格裡那一行；往下捲後右下角有「↑ Top」。和自己同速的行標黃。

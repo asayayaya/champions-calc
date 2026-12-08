@@ -87,6 +87,12 @@
 			));
 			slot.title = 'Calc engine: smogon/damage-calc @ ' + status.upstream.commit.slice(0, 7) +
 				'\nSite built: ' + status.builtAt;
+			// Usage sets use in-game ranked data from championsbattledata.com; its terms ask for this credit.
+			var credit = el('a', 'ext-credit', 'Battle data provided by Pokémon Champions Battle Data');
+			credit.href = 'https://championsbattledata.com/';
+			credit.target = '_blank';
+			credit.rel = 'noopener';
+			slot.appendChild(credit);
 		}
 		if (status.engineMayBeOutdated) {
 			var banner = el('div', 'ext-banner ext-banner-warn',

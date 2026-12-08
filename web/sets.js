@@ -63,7 +63,8 @@
 		if (set.extReal) {
 			label = 'Tournament #' + set.extReal.rank + ' · ' + set.extReal.teams + ' teams';
 		} else {
-			label = 'Usage Composite · ' + Math.round(set.extUsage) + '%';
+			// In-game data has a ranking position instead of a usage % (the first days of a regulation).
+			label = 'Usage Composite · ' + (set.extUsage != null ? Math.round(set.extUsage) + '%' : '#' + set.extRank + ' in-game');
 		}
 		if (set.extRegulation !== currentRegulation()) label += ' · from Reg ' + set.extRegulation;
 		// SPs from an older regulation's ladder (the new one has no Smogon stats yet) say so.

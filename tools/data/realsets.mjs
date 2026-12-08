@@ -5,8 +5,9 @@
 //     every player's team counts, not just the top cut
 //   - same item + ability + 4 moves (any order) = the same set; nature = its most common one
 //   - up to 3 sets per Pokémon (each used by at least 2 teams)
-//   - team sheets have no Stat Points: the most common ladder spread (Smogon) for that Pokémon with
-//     the same nature is used, marked as an estimate
+//   - team sheets have no Stat Points: the most common in-game ranked spread that suits the set's
+//     nature (raises a stat the spread invests in), else the most common Smogon ladder spread with
+//     the same nature, is used, marked as an estimate
 //   - until the current regulation has 100 teams, the previous regulation's sets are used (labelled)
 //
 // Limitless doesn't tag every tournament with its regulation (many current ones say "CUSTOM"), so a
@@ -16,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fetchSmogon, parseSpread} from './usage.mjs';
+import {natureFits} from './battledata.mjs';
 
 const API = 'https://play.limitlesstcg.com/api';
 const MIN_PLAYERS = 32;
@@ -66,13 +68,17 @@ async function standings(t, cacheDir) {
 const NOT_CHAMPIONS = /\b(SV|S\/V|Scarlet|Violet)\b|\bReg(?:ulation)?\.?\s*[A-Z]\b(?!\s*-)/i;
 
 /** 'current' | 'previous' | 'other' | null (unknown) from the tournament's format tag and name. */
-function regulationFromLabels(t, current, previous) {
+function regulationFromLabels(t, current, previous, since) {
   const tagged = /^[A-Z]-[A-Z]$/.test(t.format || '') ? t.format : null;
-  if (tagged) return tagged === current ? 'current' : tagged === previous ? 'previous' : 'other';
   const [series] = current.split('-');
   const mentioned = [...String(t.name).matchAll(new RegExp(`\\b${series}\\s*-?\\s*([A-Z])\\b`, 'gi'))]
     .map(m => `${series}-${m[1].toUpperCase()}`);
+  // The name wins over the tag: Limitless has no tag for a brand-new regulation yet, so organisers
+  // pick the previous one (Reg M-D events tagged "M-C"). A previous-regulation tag on an event after
+  // the change, whose name doesn't say so, is treated as unknown (decided by the teams' content).
   if (mentioned.includes(current)) return 'current';
+  if (tagged === previous && Date.parse(t.date) >= since && !mentioned.includes(previous)) return null;
+  if (tagged) return tagged === current ? 'current' : tagged === previous ? 'previous' : 'other';
   if (previous && mentioned.includes(previous)) return 'previous';
   if (mentioned.length) return 'other';
   if (NOT_CHAMPIONS.test(String(t.name))) return 'other';
@@ -135,17 +141,37 @@ function aggregate(teams, resolve, ourDex) {
   return byForme;
 }
 
-function estimateSpread(forme, nature, smogonSources) {
+/** 'atk' / 'spa' when a set only has physical / only special attacks, else null. */
+function attackSide(moves, ourDex) {
+  const cats = new Set(moves.map(m => ourDex.moves[m]?.category).filter(c => c && c !== 'Status'));
+  return cats.size === 1 ? (cats.has('Physical') ? 'atk' : 'spa') : null;
+}
+
+/**
+ * SPs for a set from its nature: the most common in-game spread that suits it (points in the stat
+ * the nature raises, none in the one it lowers, and the set's attacking stat over the other one),
+ * else the most common Smogon spread with that exact nature (this regulation's ladder, then last
+ * regulation's). In-game lists are per species, so a Mega forme reads its species' list.
+ */
+function estimateSpread(forme, nature, moves, smogonSources, inGame, ourDex, natures) {
+  const lists = inGame?.pokemon[forme] || inGame?.pokemon[ourDex.formes[forme]?.base];
+  const n = natures[nature];
+  const side = attackSide(moves, ourDex);
+  const other = side === 'atk' ? 'spa' : 'atk';
+  if (lists && n) {
+    const match = lists.spreadData.find(({sps}) => natureFits(n, sps) && (!side || sps[side] >= sps[other]));
+    if (match) return {sps: match.sps, from: inGame.regulation, source: 'in-game'};
+  }
   for (const source of smogonSources) {
     const rows = source.data?.pokemon?.[forme]?.spreads;
     if (!rows) continue;
     const match = rows.map(([s]) => parseSpread(s)).find(p => p && p.nature === nature);
-    if (match) return {sps: match.sps, from: source.regulation};
+    if (match) return {sps: match.sps, from: source.regulation, source: 'smogon'};
   }
   return null;
 }
 
-export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
+export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir, battleData = null}) {
   const resolve = makeResolver(ourDex);
   const since = Math.max(Date.now() - WINDOW_DAYS * 86400000, 0);
   const regSince = Date.parse(info.since);
@@ -164,7 +190,7 @@ export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
   const buckets = {current: {tournaments: [], teams: []}, previous: {tournaments: [], teams: []}};
   let fetched = 0; // network requests only: cached standings are free, so they always count
   for (const t of tournaments) {
-    let reg = regulationFromLabels(t, info.regulation, info.previous);
+    let reg = regulationFromLabels(t, info.regulation, info.previous, regSince);
     if (reg === 'other') continue;
     if (reg === null && Date.parse(t.date) < regSince) reg = 'previous';
     // The previous regulation is only a fallback: stop collecting it once either bucket is big enough.
@@ -201,6 +227,10 @@ export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
     info.previous ? {regulation: info.previous, data: await fetchSmogon(info.previousFormats.Doubles, dex)} : null,
   ].filter(Boolean);
 
+  // In-game spreads are this regulation's: only for this regulation's sets.
+  const inGame = battleData?.formats.Doubles && !usePrevious
+    ? {pokemon: battleData.formats.Doubles.pokemon, regulation: info.regulation} : null;
+  const natures = Object.fromEntries(dex.natures.all().map(n => [n.name, n]));
   const byForme = aggregate(chosen.teams, resolve, ourDex);
   const pokemon = {};
   for (const [forme, entry] of Object.entries(byForme)) {
@@ -210,11 +240,11 @@ export async function buildRealSets({sim, ourDex, prevDex, info, cacheDir}) {
       .slice(0, SETS_PER_POKEMON)
       .map((s, i) => {
         const nature = Object.entries(s.natures).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-        const spread = nature ? estimateSpread(forme, nature, smogonSources) : null;
+        const spread = nature ? estimateSpread(forme, nature, s.moves, smogonSources, inGame, ourDex, natures) : null;
         const set = {species: forme, item: s.item, ability: s.ability, moves: s.moves, nature: nature || 'Hardy'};
         if (spread) set.sps = spread.sps;
         return {rank: i + 1, teams: s.count, share: Math.round((s.count / entry.count) * 1000) / 10,
-          regulation, spreadFrom: spread ? spread.from : null, set};
+          regulation, spreadFrom: spread ? spread.from : null, spreadSource: spread ? spread.source : null, set};
       });
     if (sets.length) pokemon[forme] = sets;
   }

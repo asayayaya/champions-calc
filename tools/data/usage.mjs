@@ -5,9 +5,16 @@
 //   - Pikalytics (daily, current regulation, top 50): item / ability / moves / usage %.
 //     It has no spreads, and no BSS data for every regulation.
 //   - Smogon monthly ladder stats (chaos JSON, 1630+, or 1500+ when 1630 is thin): everything,
-//     including nature + SP spreads; used for spreads and for anything Pikalytics lacks.
+//     including nature + SP spreads; used for anything Pikalytics lacks. Only published after each
+//     month ends, so a new regulation has none for weeks.
+//   - In-game ranked battle data (battledata.mjs): moves / items / abilities / natures / SP spreads
+//     for both formats from the regulation's first day, with a ranking position instead of a
+//     usage %. Used for spreads first (fresh, and the game's own ladder), and for any Pokémon or
+//     list the others lack.
 //   - While the current regulation has no data for a Pokémon, the previous regulation's set is
 //     used if it's still legal, marked with `regulation` = previous.
+
+import {pairSpreads, speedRows, spreadsForSide} from './battledata.mjs';
 
 const PIKALYTICS = 'https://www.pikalytics.com/ai/pokedex/';
 const SMOGON = 'https://www.smogon.com/stats/';
@@ -183,34 +190,89 @@ function splitMegas(pokemon, ourDex) {
       const forme = ourDex.items[item]?.megaStone?.[name];
       if (!forme || !ourDex.formes[forme]) continue;
       rest -= pct;
-      if (pct >= MEGA_SPLIT_MIN) out[forme] = {...lists, usage: lists.usage * pct / 100};
+      // A Mega forme holds its stone, nothing else (Speed Tiers reads Choice Scarf shares from items).
+      if (pct >= MEGA_SPLIT_MIN) out[forme] = {...lists, items: [[item, 100]], usage: lists.usage == null ? null : lists.usage * pct / 100};
     }
     if (rest >= MEGA_SPLIT_MIN) {
       out[name] = {
         ...lists,
-        usage: lists.usage * rest / 100,
+        usage: lists.usage == null ? null : lists.usage * rest / 100,
         items: lists.items.filter(([i]) => !ourDex.items[i]?.megaStone),
       };
     }
   }
-  for (const [name, lists] of Object.entries(out)) if (lists.usage < MIN_USAGE) delete out[name];
+  // In-game data has a ranking position instead of a usage %: nothing to cut by usage there.
+  for (const [name, lists] of Object.entries(out)) if (lists.usage != null && lists.usage < MIN_USAGE) delete out[name];
   return out;
 }
 
-/** Pikalytics' lists, with Smogon's for any list Pikalytics came back without (e.g. its page changed). */
-function mergeLists(name, pika, smogon) {
-  if (!pika) return smogon;
-  const out = {...pika};
+/**
+ * Lists from the first source that has the Pokémon (Pikalytics, then Smogon, then in-game data),
+ * with each list it came back without (e.g. its page changed) taken from the next source that has it.
+ */
+function mergeLists(name, sources) {
+  const found = sources.filter(([, lists]) => lists);
+  if (!found.length) return null;
+  const [[firstName, first]] = found;
+  const out = {...first};
   for (const key of ['moves', 'items', 'abilities']) {
-    if (!pika[key]?.length && smogon?.[key]?.length) {
-      console.warn(`WARNING: Pikalytics has no ${key} for ${name}; using Smogon's`);
-      out[key] = smogon[key];
+    if (first[key]?.length) continue;
+    const other = found.find(([, lists]) => lists[key]?.length);
+    if (other) {
+      if (firstName === 'Pikalytics') console.warn(`WARNING: Pikalytics has no ${key} for ${name}; using ${other[0]}'s`);
+      out[key] = other[1][key];
     }
+  }
+  out.usage = found.find(([, lists]) => lists.usage != null)?.[1].usage ?? null;
+  return out;
+}
+
+/** In-game data is ranked, not measured: only the top of the ranking gets a Usage Composite set. */
+const MAX_IN_GAME_RANK = 120;
+
+/**
+ * In-game lists are per species, so a species split into Mega formes gives every forme the same
+ * lists (Charizard-Mega-X would get Mega Y's special sets). Where the formes clearly lean to
+ * different attacking stats, narrow each one's spreads and moves to its side: the more physical
+ * forme gets the physical spreads, the more special one the special spreads.
+ */
+function sideFor(name, siblings, ourDex) {
+  const stats = n => (ourDex.formes[n] || ourDex.species[n])?.stats;
+  const diff = n => stats(n) ? stats(n).atk - stats(n).spa : 0;
+  // Only Mega formes are narrowed; the base forme keeps the whole list (it may be either kind).
+  if (siblings.length < 2 || !ourDex.formes[name]) return null;
+  const diffs = siblings.map(diff);
+  if (Math.max(...diffs) - Math.min(...diffs) < 40) return null;
+  const mid = (Math.max(...diffs) + Math.min(...diffs)) / 2;
+  const side = diff(name) > mid ? 'atk' : 'spa';
+  // Never push a clearly physical forme to special or the other way round (two physical Megas).
+  if (side === 'spa' && diff(name) >= 30) return null;
+  if (side === 'atk' && diff(name) <= -30) return null;
+  return side;
+}
+
+/** In-game lists made ready for composite(): paired spreads, Speed groups, Mega formes narrowed. */
+function prepareInGame(pokemon, ourDex) {
+  const bySpecies = {};
+  for (const name of Object.keys(pokemon)) (bySpecies[ourDex.formes[name]?.base || name] ||= []).push(name);
+  const out = {};
+  for (const [name, lists] of Object.entries(pokemon)) {
+    const side = sideFor(name, bySpecies[ourDex.formes[name]?.base || name], ourDex);
+    const spreadData = side ? spreadsForSide(lists.spreadData, side) : lists.spreadData;
+    const category = side === 'atk' ? 'Physical' : 'Special';
+    const moves = side ? lists.moves.filter(([m]) => [category, 'Status'].includes(ourDex.moves[m]?.category)) : lists.moves;
+    out[name] = {
+      ...lists,
+      side,
+      moves: moves.length >= 4 ? moves : lists.moves,
+      spreads: pairSpreads(spreadData, lists.natureRows),
+      speeds: speedRows(spreadData, lists.natureRows),
+    };
   }
   return out;
 }
 
-export async function buildUsage(sim, ourDex, info) {
+export async function buildUsage(sim, ourDex, info, battleData = null) {
   const dex = sim.Dex.mod('champions');
   const result = {};
 
@@ -227,27 +289,48 @@ export async function buildUsage(sim, ourDex, info) {
     if (pika) pika.pokemon = splitMegas(pika.pokemon, ourDex);
     const current = await fetchSmogon(currentId, dex);
     const previous = previousId ? await fetchSmogon(previousId, dex) : null;
+    const inGame = battleData?.formats[format] ? prepareInGame(splitMegas(battleData.formats[format].pokemon, ourDex), ourDex) : null;
 
     const pokemon = {};
     const names = new Set([
       ...Object.keys(pika?.pokemon || {}),
       ...Object.entries(current?.pokemon || {}).filter(([, l]) => l.usage >= MIN_USAGE).map(([n]) => n),
+      // Past the cut too when last regulation had it: this regulation's in-game set beats an old one.
+      ...Object.entries(inGame || {})
+        .filter(([n, l]) => l.rank <= MAX_IN_GAME_RANK || previous?.pokemon[n]?.usage >= MIN_USAGE).map(([n]) => n),
     ]);
     for (const name of names) {
-      const lists = mergeLists(name, pika?.pokemon[name], current?.pokemon[name]);
-      const spreadRows = current?.pokemon[name]?.spreads || previous?.pokemon[name]?.spreads || [];
-      const spreadFrom = current?.pokemon[name]?.spreads ? info.regulation :
-        previous?.pokemon[name]?.spreads ? info.previous : null;
+      const lists = mergeLists(name, [['Pikalytics', pika?.pokemon[name]], ['Smogon', current?.pokemon[name]],
+        ['in-game data', inGame?.[name]]]);
+      // A narrowed Mega forme (see sideFor): its moves must match its spreads' side whichever source
+      // they came from (Pikalytics also files Mega users under the species).
+      const side = inGame?.[name]?.side;
+      if (side) {
+        const category = side === 'atk' ? 'Physical' : 'Special';
+        const moves = lists.moves.filter(([m]) => [category, 'Status'].includes(ourDex.moves[m]?.category));
+        if (moves.length >= 4) lists.moves = moves;
+      }
+      // Spreads: the in-game data (fresh every day, the game's own ladder; natures paired with
+      // spreads by us), else this regulation's Smogon ladder, else last regulation's.
+      const [spreadRows, spreadFrom, spreadSource] =
+        inGame?.[name]?.spreads.length ? [inGame[name].spreads, info.regulation, 'in-game'] :
+        current?.pokemon[name]?.spreads?.length ? [current.pokemon[name].spreads, info.regulation, 'smogon'] :
+        previous?.pokemon[name]?.spreads?.length ? [previous.pokemon[name].spreads, info.previous, 'smogon'] :
+        [[], null, null];
       const set = composite(name, lists, parseSpread(spreadRows[0]?.[0]), ourDex, format);
       if (!set) continue;
       pokemon[name] = {
-        usage: Math.round(lists.usage * 100) / 100,
+        usage: lists.usage == null ? null : Math.round(lists.usage * 100) / 100,
+        rank: inGame?.[name]?.rank ?? null,
         regulation: info.regulation,
-        source: pika?.pokemon[name] ? 'Pikalytics' : 'Smogon',
+        source: pika?.pokemon[name] ? 'Pikalytics' : current?.pokemon[name] ? 'Smogon' : 'in-game data',
         spreadFrom,
+        spreadSource,
         set,
         top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(spreadRows, 5),
-          speeds: speedGroups(spreadRows)},
+          // In-game natures aren't paired with spreads in the data: its Speed groups spread each
+          // SP spread over the natures that suit it (battledata.mjs speedRows).
+          speeds: spreadSource === 'in-game' ? inGame[name].speeds : speedGroups(spreadRows)},
       };
     }
     // Gap: Pokémon with no current-regulation data yet keep last regulation's set, if still legal.
@@ -257,26 +340,32 @@ export async function buildUsage(sim, ourDex, info) {
       if (!set) continue;
       pokemon[name] = {
         usage: Math.round(lists.usage * 100) / 100,
+        rank: null,
         regulation: info.previous,
         source: 'Smogon',
         spreadFrom: lists.spreads.length ? info.previous : null,
+        spreadSource: lists.spreads.length ? 'smogon' : null,
         set,
         top: {moves: top(lists.moves, 10), items: top(lists.items, 6), abilities: top(lists.abilities, 3), spreads: top(lists.spreads, 5),
           speeds: speedGroups(lists.spreads)},
       };
     }
 
-    const sorted = Object.fromEntries(Object.entries(pokemon).sort((a, b) =>
-      (a[1].regulation === info.regulation ? 0 : 1) - (b[1].regulation === info.regulation ? 0 : 1) ||
-      b[1].usage - a[1].usage));
+    // This regulation first: by usage %, then (no % yet, in-game data only) by in-game ranking;
+    // then Pokémon that only have last regulation's data.
+    const group = e => (e.regulation !== info.regulation ? 2 : e.usage == null ? 1 : 0);
+    const sorted = Object.fromEntries(Object.entries(pokemon).sort(([, a], [, b]) =>
+      group(a) - group(b) || (group(a) === 1 ? a.rank - b.rank : b.usage - a.usage)));
     result[format] = {
       format, formatId: currentId, regulation: info.regulation,
-      sources: {pikalytics: pika?.source || null, smogon: current?.source || null, previous: previous?.source || null},
+      sources: {pikalytics: pika?.source || null, smogon: current?.source || null, previous: previous?.source || null,
+        battleData: inGame ? battleData.source : null},
       pokemon: sorted,
     };
     console.log(`${format}: ${Object.keys(sorted).length} usage sets ` +
       `(Pikalytics ${pika ? Object.keys(pika.pokemon).length : 'n/a'}, ` +
-      `Smogon ${current ? current.source.month : 'n/a'}, previous ${previous ? previous.source.month : 'n/a'})`);
+      `Smogon ${current ? current.source.month : 'n/a'}, in-game ${inGame ? Object.keys(inGame).length : 'n/a'}, ` +
+      `previous ${previous ? previous.source.month : 'n/a'})`);
   }
   return result;
 }

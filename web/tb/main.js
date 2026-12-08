@@ -81,6 +81,12 @@ function formatPct(pct) {
   return `${pct >= 10 ? Math.round(pct) : Math.round(pct * 10) / 10}%`;
 }
 
+/** "12% of teams", or "#5 in-game" when only the in-game ranking is known (a new regulation's first days). */
+function usageLabel(entry, suffix = '') {
+  if (entry.usage != null) return formatPct(entry.usage) + (suffix ? ` ${suffix}` : '');
+  return entry.rank != null ? `#${entry.rank} in-game` : '';
+}
+
 function moveHint(move) {
   if (!move) return '';
   return `${move.type} · ${move.category}${move.bp ? ` · ${move.bp} BP` : ''}${move.acc ? ` · ${move.acc}%` : ''}`;
@@ -674,7 +680,7 @@ function usageCard(entry, slotIndex, t) {
     h('div', {class: 'tb-row tb-usage-card-head'},
       sprite(entry.name, 'sm'),
       h('strong', null, entry.name),
-      h('span', {class: 'tb-muted tb-small'}, `${formatPct(entry.usage)} of teams`),
+      h('span', {class: 'tb-muted tb-small'}, usageLabel(entry, 'of teams')),
       h('button', {
         class: 'tb-btn tb-btn-primary tb-btn-small', onclick: () => applyUsage(entry, slotIndex),
         title: 'Overwrite the parts checked under "Apply:" with this set (you can Undo)',
@@ -682,7 +688,8 @@ function usageCard(entry, slotIndex, t) {
     h('div', {class: 'tb-small tb-muted'},
       `Usage Composite · ${entry.source}`,
       old ? h('span', {class: 'tb-old'}, ` · from Reg ${entry.regulation}`) : null,
-      s.sps ? (entry.spreadFrom && entry.spreadFrom !== dex.regulation ? ` · SPs from Reg ${entry.spreadFrom} ladder` : '') :
+      s.sps ? (entry.spreadFrom && entry.spreadFrom !== dex.regulation ? ` · SPs from Reg ${entry.spreadFrom} ladder` :
+        entry.spreadSource === 'in-game' ? ' · SPs: most common in-game spread (nature matched to it)' : '') :
         h('span', {class: 'tb-old'}, ' · no SP data')),
     h('pre', {class: 'tb-set-preview'}, exportSet({...s, species: entry.name, nickname: '', sps: s.sps || {}, nature: s.nature || ''})),
     h('details', null,
@@ -715,7 +722,8 @@ function realCard(entry, slotIndex) {
     h('div', {class: 'tb-small tb-muted'},
       'Tournament set',
       old ? h('span', {class: 'tb-old'}, ` · from Reg ${entry.regulation}`) : null,
-      s.sps ? ` · SPs estimated from the Reg ${entry.spreadFrom} ladder (${s.nature})` :
+      s.sps ? (entry.spreadSource === 'in-game' ? ` · SPs estimated from in-game ranked data (${s.nature})` :
+        ` · SPs estimated from the Reg ${entry.spreadFrom} ladder (${s.nature})`) :
         h('span', {class: 'tb-old'}, ' · no SP data')),
     h('pre', {class: 'tb-set-preview'}, exportSet({...s, species: entry.name, nickname: '', sps: s.sps || {}})));
 }
@@ -745,11 +753,15 @@ function renderUsage(force = true) {
   const sources = usage.formats[t.format]?.sources || {};
   const slotIndex = state.slot ?? t.slots.length;
   const head = h('div', {class: 'tb-col-head'}, h('h2', null, `Usage · ${regLabel(t.format)}`));
+  const battleData = sources.battleData;
   const sourceNote = h('p', {class: 'tb-muted tb-small'}, 'Sources: ' +
     [sources.pikalytics && `Pikalytics (updated ${sources.pikalytics.updated})`,
       sources.smogon && `Smogon ${sources.smogon.month} ladder`,
+      battleData && `in-game ranked data (${battleData.season}, ${battleData.date}${battleData.stale ? ', not updated today' : ''})`,
       sources.previous && `previous regulation: Smogon ${sources.previous.month} ladder`]
-      .filter(Boolean).join(' · '));
+      .filter(Boolean).join(' · '),
+    // Required by its terms of use, wherever the in-game data is shown.
+    battleData ? [' · Battle data provided by ', h('a', {href: battleData.url, target: '_blank', rel: 'noopener'}, battleData.name)] : null);
   els.usage.append(head, sourceNote);
 
   if (set && set.species) {
@@ -780,7 +792,7 @@ function renderUsage(force = true) {
       class: 'tb-usage-pick', onclick: () => applyUsage(e, slotIndex),
       title: `Add ${e.name} with its Usage Composite set`,
     }, sprite(e.name, 'sm'), h('span', null, e.name),
-    h('span', {class: 'tb-muted tb-small'}, formatPct(e.usage) + (e.regulation !== dex.regulation ? ` · Reg ${e.regulation}` : '')))))));
+    h('span', {class: 'tb-muted tb-small'}, usageLabel(e) + (e.regulation !== dex.regulation ? ` · Reg ${e.regulation}` : '')))))));
 }
 
 // ---------------------------------------------------------------- import

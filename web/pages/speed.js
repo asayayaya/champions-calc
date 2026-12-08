@@ -1,7 +1,7 @@
 // Speed Tiers: your team's Speed against the most used Pokémon of the current format (VGC / BSS),
 // with Trick Room, Tailwind, stat stages, paralysis, Choice Scarf and weather/terrain abilities.
 //
-// Opponent speeds come from all of the usage data's spreads (Smogon), grouped by the Speed they produce:
+// Opponent speeds come from all of the usage data's spreads (in-game ranked data or Smogon), grouped by the Speed they produce:
 // one row per common Speed, plus a Choice Scarf row when enough of them hold one.
 
 import {FORMAT_LABEL, battleForme, calcStat, dex, loadData, toID, usageList} from '../tb/data.js';
@@ -274,7 +274,7 @@ function renderControls(team) {
     checkbox('Show a max-Speed row for everyone', s.maxRows, v => update(x => { x.maxRows = v; }),
       'Adds +Spe 32 SP for Pokémon whose common spreads are slower'),
     h('p', {class: 'tb-small tb-muted'},
-      'Their Speeds come from the usage data’s most common spreads (Smogon). ',
+      'Their Speeds come from the usage data’s most common spreads (in-game ranked data, or Smogon). ',
       'Choice Scarf rows appear when at least 10% of them hold one. ',
       'Weather and terrain double Speed only for Pokémon whose usual ability uses it.'));
 }

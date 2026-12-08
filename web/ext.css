@@ -56,6 +56,15 @@ header.ext-header {
     font-weight: bold;
 }
 
+.ext-status .ext-credit {
+    display: block;
+    font-size: 10px;
+    color: #9aa8c7;
+    text-align: right;
+    text-decoration: none;
+}
+.ext-status .ext-credit:hover { color: #fff; text-decoration: underline; }
+
 /* ---- Site-wide Singles / Doubles toggle ---- */
 .ext-format {
     display: inline-flex;

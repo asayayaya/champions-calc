@@ -199,7 +199,7 @@ function myCombatants(team) {
 function opponentCombatants() {
   const list = usageList(format()).slice(0, state.settings.top);
   return list.filter(entry => entry.set).map(entry =>
-    ({...combatant(entry.name, entry.name, entry.set), usage: entry.usage, regulation: entry.regulation}));
+    ({...combatant(entry.name, entry.name, entry.set), usage: entry.usage, rank: entry.rank, regulation: entry.regulation}));
 }
 
 // Like the calc, weather and terrain come from the Pokémon's abilities. When both set one, the slower
@@ -312,7 +312,7 @@ function renderMatrix(team) {
       h('tbody', null, rows.map(row => h('tr', null,
         h('th', {class: 'tool-opp'}, h('div', {class: 'tool-opp-inner'}, sprite(row.opp.name, 'sm'),
           h('div', null, h('div', null, row.opp.label),
-            h('div', {class: 'tb-small tb-muted'}, `${Math.round(row.opp.usage)}% · Spe ${row.opp.speed}${row.opp.noSps ? '?' : ''}` +
+            h('div', {class: 'tb-small tb-muted'}, `${row.opp.usage != null ? `${Math.round(row.opp.usage)}%` : `#${row.opp.rank} in-game`} · Spe ${row.opp.speed}${row.opp.noSps ? '?' : ''}` +
               (row.opp.regulation && row.opp.regulation !== dex.regulation ? ` · Reg ${row.opp.regulation}` : ''))))),
         row.cells.map(cell => cellView(cell, team)),
         h('td', {class: 'tool-answers'}, row.answers ? String(row.answers) : h('span', {class: 'tool-threat'}, 'Threat'))))),
