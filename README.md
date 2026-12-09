@@ -1,59 +1,191 @@
 # Champions Calc
 
-Pokémon Champions damage calculator + team builder, built on top of
-[smogon/damage-calc](https://github.com/smogon/damage-calc) (MIT).
+A damage calculator and team builder for **Pokémon Champions**, covering the current regulation in
+both formats: VGC (doubles) and BSS (singles). It is built on top of
+[smogon/damage-calc](https://github.com/smogon/damage-calc) and updates itself every day.
 
-Live site: https://asayayaya.github.io/champions-calc/
+**Live site: https://asayayaya.github.io/champions-calc/**
+
+## What's on the site
+
+### Calculator
+- Smogon's damage engine in Champions mode: level 50 and Stat Points (SPs) instead of EVs, with up
+  to 66 in total and 32 per stat. SP presets include your own saved presets.
+- The set list holds this regulation's **usage sets**:
+  - **Usage Composite:** the most common item, ability, moves, nature and spread.
+  - **Tournament sets:** VGC only.
+
+  Each set is labelled with where it came from.
+- **Your team** (left) and **Opponent** (right) strips sit beside the two Pokémon:
+  - One click loads a slot, and a Mega holding its stone loads as its Mega forme.
+  - *Save to team* writes your changes back.
+  - The opponent's team can come from a PokePaste link or Showdown text, from the usage list, or
+    from a **team preview screenshot**. The screenshot import recognises each Pokémon from its
+    type icons, its gender and its picture.
+- A VGC / BSS switch at the top applies to every page.
+
+### Team Builder
+- Teams are stored in your browser, with backup to and restore from a JSON file.
+- **Import:**
+  - a PokePaste link or Showdown text;
+  - **in-game screenshots** of the team screen, in any of the game's 9 languages. The text is read
+    in your browser (Tesseract.js) and matched against official names. Natures are worked out from
+    the stat numbers.
+- **Export:**
+  - copy as text;
+  - a PokePaste link.
+- **Legality:** only legal choices for the current regulation are offered. Species Clause, Item
+  Clause and SP limit problems are flagged.
+- **Usage panel:**
+  - tournament sets and Usage Composite sets for the selected Pokémon;
+  - *Apply* (whole set or chosen parts) with Undo;
+  - the most used Pokémon for an empty slot.
+
+### Speed Tiers
+Your team's Speed among the most used Pokémon, built from their real Speed spreads. Options:
+- Trick Room;
+- Tailwind;
+- stat stages;
+- paralysis;
+- Choice Scarf;
+- weather and terrain abilities.
+
+### Matchups
+A threat matrix of your six Pokémon against the top opponents:
+- Damage is calculated both ways with the calc's engine.
+- Each cell shows KO chances and who moves first.
+- Click a cell to open it in the calculator.
+
+### Header
+- Shows the regulation, when the calc engine was last updated and when the site was last checked.
+- If a new regulation has started but the engine hasn't been updated since, a warning banner
+  appears.
+
+All dialogs close when you click outside them. There is no analytics, and screenshots never leave
+your computer.
+
+## Data sources
+
+| Source | Used for |
+|---|---|
+| [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) | What is legal (species, moves per species, items, abilities); detecting a new regulation |
+| [Pikalytics](https://www.pikalytics.com/) | Daily VGC usage %, moves, items, abilities |
+| [Smogon usage stats](https://www.smogon.com/stats/) | Monthly ladder stats with nature + SP spreads (published after each month ends) |
+| [Pokémon Champions Battle Data](https://championsbattledata.com/) | The game's own ranked battle data, VGC and BSS, from a regulation's first day: moves, items, abilities, natures, SP spreads and ranking |
+| [Limitless](https://play.limitlesstcg.com/) | Open team sheets of VGC tournaments (32+ players, last 30 days) |
+| [PokéAPI](https://pokeapi.co/) | Official names in 9 languages (screenshot import); Pokémon HOME renders (team preview recognition) |
+| [Tesseract.js](https://github.com/naptha/tesseract.js) | Text recognition in the browser (loaded from jsDelivr on first use) |
+
+Battle data provided by Pokémon Champions Battle Data (https://championsbattledata.com/), as its
+terms require; the site shows this credit in its header.
+
+**How sources combine for a Usage Composite set:**
+- **Moves, items and abilities:** Pikalytics, then Smogon, then in-game data.
+- **Nature and SPs:** in-game data first, then this regulation's Smogon stats, then last
+  regulation's.
+- **Pokémon with no current data yet:** they keep last regulation's set, labelled as such.
+
+The in-game data has a ranking instead of a usage %, so those Pokémon show as "#N in-game".
+[SPEC.md](SPEC.md) has every rule. It is written in Chinese and also lists the sources that were
+checked and rejected.
 
 ## How it works
 
 This repo does **not** contain a copy of the Smogon calc. Every build fetches the latest
-`smogon/damage-calc` master into `upstream/`, builds it with its own build script, then applies our
+`smogon/damage-calc` into `upstream/`, builds it with its own build script, and then applies our
 extensions on top:
 
-- `tools/transform.mjs`: turns upstream's Champions page into our site (header, Champions-only, no analytics)
-  and builds the team builder page from `pages/teambuilder.html` and the tool pages (Speed Tiers, Matchups)
-  from `pages/tool.html`. Matchups gets the same engine script tags as the calc page.
-- `web/`: our own CSS/JS, served at `site/ext/`. `web/tb/` is the team builder and `web/pages/` the tool
-  pages (plain ES modules, no build step).
-- `state/regulation.json`: the current regulation and the day it was first seen on Pokémon Showdown.
+- **`tools/transform.mjs`** turns upstream's Champions page into our site:
+  - Champions only, with our header and no analytics.
+  - Builds the Team Builder and the tool pages from `pages/`.
+  - Adds a content hash to every one of our script URLs, including the imports between our
+    modules, so a browser never mixes old and new files.
 
-## Data (`tools/data/`, `npm run data`)
+  Every edit to upstream's HTML must match exactly. If upstream changes its layout, the build fails
+  loudly instead of shipping a broken page.
+- **`web/`** is our own CSS and JS (plain ES modules, no build step), served at `site/ext/`.
+- **`state/regulation.json`** holds the current regulation and the day it was first seen on Showdown.
 
-- **Legality** (`dex.json`): Pokémon Showdown master is fetched into `showdown/` and its own team validator
-  decides which species, moves (per species), items and abilities are legal in the current VGC and BSS formats.
-- **Usage Composite sets** (`usage.json`): per format, the most common item, ability, 4 moves and
-  nature + SP spread. Pikalytics (daily) for items/abilities/moves where available; Smogon monthly ladder
-  stats (1630+, or 1500+ when thin) for spreads and anything Pikalytics lacks. Pokémon with no data yet in
-  the current regulation keep the previous regulation's set, labelled as such.
-- **Tournament sets** (Doubles, `usage.json` → `formats.Doubles.real`): real sets from open team sheets of
-  32+ player tournaments in the last 30 days (Limitless public API), up to 3 per Pokémon, with SPs estimated
-  from the ladder. Finished tournaments' sheets are cached in `data-cache/limitless/` (and in GitHub Actions).
-- Output goes to `data-cache/`; the build copies it to `site/ext/data/` and also writes `usage-sets.js` in the
-  calc's own set format.
+Nothing upstream is edited, so upstream changes never conflict with ours.
 
-Because nothing upstream is edited, upstream changes can never conflict with ours. If upstream reshapes
-its HTML so a transform no longer matches, the build fails loudly instead of shipping a broken page.
+### Data pipeline (`tools/data/`, `npm run data`)
+
+| File | Writes | What it does |
+|---|---|---|
+| `showdown.mjs`, `legality.mjs` | `dex.json` | Fetches Pokémon Showdown into `showdown/`. Its own validator decides what is legal, Mega formes are mapped from the stones, and genders are recorded. |
+| `usage.mjs` | `usage.json` | Usage Composite sets per format, merged from Pikalytics, Smogon and in-game data. |
+| `battledata.mjs` | (used by usage/realsets) | The in-game data: picks the right season, falls back to the GitHub mirror, pairs natures with spreads, keeps a 3-day cache. |
+| `realsets.mjs` | `usage.json` → `formats.Doubles.real` | Tournament sets from Limitless team sheets. SPs are estimated from in-game or ladder spreads that suit each set. |
+| `names.mjs` | `names/<lang>.json` | Official names in 9 languages for the screenshot import. |
+| `sprites.mjs` | `sprites.json` | A small shape and colour descriptor of each legal Pokémon's HOME render, for the team preview import. |
+| `update.mjs` | | Runs all of the above. The optional sources (Pikalytics, in-game data, Limitless, names, pictures) can fail without failing the update. |
+
+Output goes to `data-cache/` (git-ignored). The build copies it to `site/ext/data/` and also writes
+`usage-sets.js` in the calc's own set format.
 
 ## Daily automation (`.github/workflows/daily.yml`)
 
-1. Detect the newest Champions regulation on Pokémon Showdown.
-2. Regenerate the data (legality + usage sets).
-3. Rebuild from the latest smogon/damage-calc and run its engine tests.
-4. Sanity-check the result (page wiring, engine data, sample damage calc, legal usage sets, no big drop
-   vs. the live site).
-5. Deploy to GitHub Pages. On any failure the previous version stays live and GitHub emails you.
-6. If a new regulation is live but the calc engine hasn't changed since, the run fails on purpose
-   (email) and the site shows a yellow warning banner.
+**When it runs:** every day at 03:30 UTC (regulations change on Wednesdays at 02:00 UTC), on every
+push to `main`, and manually from the Actions tab.
 
-## Local commands
+1. Detect the newest Champions regulation on Pokémon Showdown, and commit `state/regulation.json` if
+   it changed.
+2. Restore the cache: tournament team sheets, names, picture descriptors and the last in-game data.
+   Only new things get downloaded.
+3. Regenerate the data.
+4. Rebuild from the latest smogon/damage-calc and run its engine tests.
+5. Sanity-check the result:
+   - page wiring;
+   - engine data and a sample damage calc;
+   - every usage and tournament set is legal and within SP limits;
+   - no sudden drop in usage sets compared with the live site.
+6. Deploy to GitHub Pages, retrying once if the deploy fails.
+7. If a new regulation is live but the calc engine hasn't changed since, the run fails on purpose. GitHub then sends an email, and the site shows the warning banner.
+
+If any step fails, nothing is deployed, the previous version stays live and GitHub emails the repo
+owner.
+
+## Repository layout
 
 ```
-npm run data         # fetch Showdown + usage stats, regenerate data-cache/
-npm run build        # fetch latest upstream, install, build into site/
-npm run build:quick  # rebuild without fetching or reinstalling
-npm run check        # sanity checks on site/
-npm run serve        # preview site/ at http://localhost:8080
+.github/workflows/daily.yml   daily update & deploy
+pages/                        HTML templates: teambuilder.html, tool.html (Speed Tiers, Matchups)
+state/regulation.json         current regulation
+tools/                        build, transform, sanity checks, local server, regulation check
+tools/data/                   data pipeline (see above)
+web/                          our CSS/JS, served at site/ext/
+  ext.js, sets.js, sp.js        calc page: header, set labels, SP presets
+  calc-teams.js                 calc page: your team / opponent strips and dialogs
+  tb/                           Team Builder (data, legality, store, text import/export, UI)
+  tb/shot/                      screenshot reading: team screen (layout, ocr, read, ui), team preview (preview)
+  pages/                        Speed Tiers and Matchups
+SPEC.md                       product decisions and data rules (Chinese)
 ```
 
-See [SPEC.md](SPEC.md) for the product decisions.
+Git-ignored: `upstream/` (smogon/damage-calc checkout), `showdown/` (Pokémon Showdown checkout),
+`data-cache/` (generated data and caches), `site/` (the built site).
+
+## Local development
+
+Needs Node 22 or newer and git.
+
+```
+npm run data                  # fetch Showdown + all data sources, regenerate data-cache/
+npm run data -- --offline     # same, reusing the Showdown checkout and the cached in-game data
+npm run build                 # fetch latest upstream, install it, build site/ (add -- --test for its engine tests)
+npm run build:quick           # rebuild site/ without fetching or reinstalling upstream
+npm run check                 # sanity checks on site/
+npm run serve                 # preview site/ at http://localhost:8080
+```
+
+A first build needs `npm run data` and then `npm run build`. After that, `npm run build:quick` and
+`npm run check` are enough for changes under `web/`, `pages/` or `tools/transform.mjs`.
+
+## Credits
+
+- Damage engine and calculator UI: [smogon/damage-calc](https://github.com/smogon/damage-calc) (MIT).
+- Legality data and sprites: [Pokémon Showdown](https://pokemonshowdown.com/).
+- Data from the sources listed above.
+
+Pokémon and Pokémon Champions are trademarks of Nintendo, Creatures Inc., GAME FREAK inc. and The Pokémon
+Company. This is an unofficial fan project, not affiliated with or endorsed by them.
