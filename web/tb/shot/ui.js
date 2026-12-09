@@ -2,7 +2,7 @@
 // result (fields that weren't read clearly are highlighted and can be changed), then import.
 
 import {STATS, STAT_LABEL, dex, natureLabel, usageList} from '../data.js';
-import {h, sprite} from '../dom.js';
+import {h, showDialog, sprite} from '../dom.js';
 import {Cancelled, GAME_LANGS, decodeImage, defaultGameLang, inspect, readShots} from './ocr.js';
 import {bestSpecies, buildSlots, fitNature, parseTeamId, toSet} from './read.js';
 
@@ -90,7 +90,7 @@ export function openScreenshotImport({title, format, confirmLabel, onImport}) {
     dialog.remove();
   });
   document.body.append(dialog);
-  dialog.showModal();
+  showDialog(dialog);
   drop.focus();
 
   function addFiles(fileList) {

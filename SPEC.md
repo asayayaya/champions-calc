@@ -158,6 +158,7 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
 - **自訂 SP preset：** calc 和 team builder 的 preset 列最後都有 "+ Save"，把當前 SP 存成有名字的 preset（不含 nature），兩邊共用，按 × 刪除。超過 32 或 66 點不能存。
 - **部分套用：** team builder 的 usage set 上方有 "Apply:" 勾選（Item / Ability / Moves / Nature + SPs，會記住）。只在格子已經是同一隻寶可夢時生效；新加入的寶可夢一定套用整個 set。沒勾 Ability 時特性一律不動（套用道具後變得不合法的話，提示訊息會說明，編輯區照常顯示警告）；勾了 Ability 但 usage set 的特性和結果的道具不合法時，保留原本的特性。
 - Speed Tiers 和 Matchups 使用和 calc 相同的「目前隊伍」（每個格式各記一支）。
+- **對話框（2026-12-09）：** 網站上所有對話框（calc 的 Paste、+ Usage、Screenshot，team builder 的 Import team、Import screenshots）點外面變暗的背景或按 Esc 都會關閉。按下和放開都在對話框外面才算，所以在對話框裡拖選文字、在外面放開不會關閉。共用 `web/tb/dom.js` 的 `showDialog()`。
 - **截圖匯入（team builder 的 "Import screenshots"，或匯入對話框裡的 "From in-game screenshots…"）：** 上傳遊戲內隊伍畫面的截圖（「わざ・もちもの / Moves & More」頁，加上可選的「Stats」頁），自動讀出隊伍。可以選檔、拖放或 Ctrl+V 貼上；同一頁再放一張會取代舊的。
   - 全部在瀏覽器裡完成，圖片不上傳。文字辨識用 Tesseract.js 7.0.0（從 jsDelivr 載入，固定版本加 SRI），引擎和語言數據第一次使用時下載（每種語言 1–3 MB），之後由瀏覽器快取。
   - 支援遊戲的 9 種語言（英、日、韓、簡中、繁中、法、德、西、意），在對話框裡選，會記住（`ext.tb.shotLang`），預設跟瀏覽器語言。

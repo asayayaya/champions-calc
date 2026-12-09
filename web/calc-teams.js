@@ -9,6 +9,7 @@
 //  - A Pokémon holding its Mega Stone loads as its Mega forme; the "Mega" chip switches it back.
 
 import {FORMAT_LABEL, battleForme, dex, loadData, resolveSpecies, spriteUrls, usageList} from './tb/data.js';
+import {showDialog} from './tb/dom.js';
 import {allowedAbilities} from './tb/legality.js';
 import {STORAGE_KEY, emptySet, loadStore, newTeam, saveStore, touch} from './tb/store.js';
 import {fetchPokepaste, parseTeam, pokepasteId} from './tb/text.js';
@@ -420,7 +421,7 @@ function dialog(title, body, actions) {
   const d = h('dialog', {class: 'ext-dialog'}, h('h3', null, title), body, h('div', {class: 'ext-dialog-actions'}, actions));
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
-  d.showModal();
+  showDialog(d);
   return d;
 }
 

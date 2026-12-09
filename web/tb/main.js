@@ -7,7 +7,7 @@ import {
   dex, loadData, natureLabel, realFor, realInfo, resolveSpecies, usage, usageFor, usageList,
 } from './data.js';
 import {combobox} from './combobox.js';
-import {applyTheme, h, sprite} from './dom.js';
+import {applyTheme, h, showDialog, sprite} from './dom.js';
 import {allowedAbilities, megaForme, setIssues, teamHasProblems, teamIssues} from './legality.js';
 import {
   STORAGE_KEY, backupDue, downloadBackup, emptySet, loadStore, mergeBackup, newTeam, saveStore, touch,
@@ -853,7 +853,7 @@ function openImport(mode) {
       h('button', {class: 'tb-btn', onclick: () => { dialog.close(); openShots(mode); }}, 'From in-game screenshots…')));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
-  dialog.showModal();
+  showDialog(dialog);
   text.focus();
 }
 

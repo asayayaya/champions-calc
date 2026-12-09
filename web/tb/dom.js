@@ -30,6 +30,28 @@ export function sprite(name, size = 'md') {
   return img;
 }
 
+/**
+ * Opens a <dialog> as a modal that a click outside it (on the dimmed backdrop) closes, like Escape
+ * does. Only a click that starts and ends outside counts: selecting text in the dialog and letting
+ * go outside it doesn't close it. Every dialog on the site opens through this.
+ */
+export function showDialog(dialog) {
+  const outside = e => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  // Clicks on the backdrop arrive at the dialog element itself.
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', e => {
+    pressedOutside = e.target === dialog && outside(e);
+  });
+  dialog.addEventListener('click', e => {
+    if (pressedOutside && e.target === dialog && outside(e)) dialog.close();
+    pressedOutside = false;
+  });
+  dialog.showModal();
+}
+
 /** Same rule as the calc's own theme menu (localStorage "darkTheme"). */
 export function applyTheme() {
   const pref = localStorage.getItem('darkTheme');
