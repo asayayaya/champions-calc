@@ -50,13 +50,17 @@ async function getJson(url, strictType) {
   }
 }
 
-/** The site first, then its GitHub mirror (the same files). */
-async function getMeta(file) {
+/** The site first, then its GitHub mirror (the same files). validate(json) throws if a file is unusable. */
+async function getMeta(file, validate = () => {}) {
   try {
-    return await getJson(SITE + file, true);
+    const json = await getJson(SITE + file, true);
+    validate(json);
+    return json;
   } catch (err) {
     await sleep(1000);
-    return getJson(MIRROR + file, false);
+    const json = await getJson(MIRROR + file, false);
+    validate(json);
+    return json;
   }
 }
 
@@ -110,11 +114,10 @@ export function speedRows(spreadData, natureRows, n = 6) {
     .map(g => [g.nature, g.spe, Math.round(g.share * 10) / 10]);
 }
 
-/** Spreads that fit an attacking side ('atk' or 'spa'): more points there than in the other one. */
+/** Spreads that fit an attacking side ('atk' or 'spa'): at least as many points there as in the other one. */
 export function spreadsForSide(spreadData, side) {
   const other = side === 'atk' ? 'spa' : 'atk';
-  const kept = spreadData.filter(({sps}) => sps[side] >= sps[other]);
-  return kept.length ? kept : spreadData;
+  return spreadData.filter(({sps}) => sps[side] >= sps[other]);
 }
 
 function makeResolver(ourDex, aliases) {
@@ -174,7 +177,8 @@ function pickDay(index, info) {
   const pick = {season: newest.season, date: newest.dates[0], thin: newest.dates.length === 1};
   // A new in-game season inside the same regulation starts thin; the previous season's last day
   // (same regulation) may be the better data then. Decided after loading (see fetchBattleData).
-  if (pick.thin && before?.dates?.length && isoDate(before.dates[before.dates.length - 1]) >= earliest) {
+  if (pick.thin && before?.dates?.length && isoDate(before.dates[before.dates.length - 1]) >= earliest &&
+    daysOld(isoDate(before.dates[0])) <= MAX_AGE_DAYS) {
     pick.fallback = {season: before.season, date: before.dates[0]};
   }
   return pick;
@@ -184,12 +188,12 @@ async function loadDay(season, date) {
   const out = {};
   for (const format of FORMATS) {
     await sleep(1000);
-    const json = await getMeta(`${season}/${date}/${format}.json`);
-    const count = Object.keys(json?.pokemon || {}).length;
-    if (json?.season !== season || json?.format !== format || count < MIN_POKEMON) {
-      throw new Error(`${season}/${date}/${format}.json looks wrong (${count} Pokémon)`);
-    }
-    out[format] = json;
+    out[format] = await getMeta(`${season}/${date}/${format}.json`, json => {
+      const count = Object.keys(json?.pokemon || {}).length;
+      if (json?.season !== season || json?.format !== format || count < MIN_POKEMON) {
+        throw new Error(`${season}/${date}/${format}.json looks wrong (${count} Pokémon)`);
+      }
+    });
   }
   return out;
 }
@@ -206,7 +210,9 @@ async function loadDay(season, date) {
 export function loadCachedBattleData({info, cacheDir, maxDays = CACHE_DAYS}) {
   try {
     const cached = JSON.parse(fs.readFileSync(path.join(cacheDir, 'last.json'), 'utf8'));
-    if (cached.version === CACHE_VERSION && cached.source.regulation === info.regulation && daysOld(cached.fetchedAt) <= maxDays) {
+    // Both when it was fetched and the day its data is from count (the site may have been stale already).
+    if (cached.version === CACHE_VERSION && cached.source.regulation === info.regulation &&
+      daysOld(cached.fetchedAt) <= maxDays && (maxDays === Infinity || daysOld(cached.source.date) <= MAX_AGE_DAYS)) {
       return {source: {...cached.source, stale: true}, formats: cached.formats, fetchedAt: cached.fetchedAt};
     }
   } catch (err) { /* no usable copy */ }
@@ -235,8 +241,15 @@ export async function fetchBattleData({sim, ourDex, info, cacheDir}) {
   let files;
   let used = day;
   try {
-    files = await loadDay(day.season, day.date);
-    if (day.fallback && FORMATS.some(f => Object.keys(files[f].pokemon).length < THIN_FIRST_DAY)) {
+    try {
+      files = await loadDay(day.season, day.date);
+    } catch (err) {
+      // A brand-new season's first file can be too thin to pass the checks: try the season before.
+      if (!day.fallback) throw err;
+      files = await loadDay(day.fallback.season, day.fallback.date);
+      used = day.fallback;
+    }
+    if (used === day && day.fallback && FORMATS.some(f => Object.keys(files[f].pokemon).length < THIN_FIRST_DAY)) {
       try {
         files = await loadDay(day.fallback.season, day.fallback.date);
         used = day.fallback;

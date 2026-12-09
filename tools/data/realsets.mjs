@@ -70,9 +70,12 @@ const NOT_CHAMPIONS = /\b(SV|S\/V|Scarlet|Violet)\b|\bReg(?:ulation)?\.?\s*[A-Z]
 /** 'current' | 'previous' | 'other' | null (unknown) from the tournament's format tag and name. */
 function regulationFromLabels(t, current, previous, since) {
   const tagged = /^[A-Z]-[A-Z]$/.test(t.format || '') ? t.format : null;
-  const [series] = current.split('-');
-  const mentioned = [...String(t.name).matchAll(new RegExp(`\\b${series}\\s*-?\\s*([A-Z])\\b`, 'gi'))]
-    .map(m => `${series}-${m[1].toUpperCase()}`);
+  // Regulations named in the title, in the current series and the previous one's (they differ when
+  // a new series starts: M-D -> N-A).
+  const allSeries = [...new Set([current, previous].filter(Boolean).map(r => r.split('-')[0]))];
+  const mentioned = allSeries.flatMap(series =>
+    [...String(t.name).matchAll(new RegExp(`\\b${series}\\s*-?\\s*([A-Z])\\b`, 'gi'))]
+      .map(m => `${series}-${m[1].toUpperCase()}`));
   // The name wins over the tag: Limitless has no tag for a brand-new regulation yet, so organisers
   // pick the previous one (Reg M-D events tagged "M-C"). A previous-regulation tag on an event after
   // the change, whose name doesn't say so, is treated as unknown (decided by the teams' content).

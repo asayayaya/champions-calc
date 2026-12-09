@@ -54,19 +54,21 @@
     - 每天抓 3 個小檔案：`data/meta/index.json` 和當天的 Doubles、Singles。抓不到時改用它在 GitHub 的鏡像（Gheist23/pokemonbattledata）。
     - **用哪一季：** 遊戲內的賽季（M9 = Reg M-D）約 4 週換一次，和 regulation 不同步。
       - 只用在當前 regulation 開始前 6 天之內或之後才開始的賽季（state/regulation.json 的開始日期是我們第一次看到新 Showdown 格式的日子，可能比遊戲內晚一兩天）。新賽季還沒出現時（換規則當天的早上），那天不用，並在 log 裡警告。
-      - 新賽季第一天的檔案如果很薄（少於 150 隻），而上一季也在當前 regulation 內，就改用上一季最後一天。
+      - 新賽季第一天的檔案如果很薄（少於 150 隻，或少到通不過檢查），而上一季也在當前 regulation 內、而且不超過 7 天，就改用上一季最後一天。
+      - 每個檔案在官網和 GitHub 鏡像各自檢查（賽季、格式、至少 50 隻），官網的不合格就改抓鏡像。
       - 數據超過 7 天沒更新，就當作沒有。
     - **nature 和 SP：** 它的 nature 和 SP 是兩份分開的清單。適合一個 SP 分配的 nature：提升的那一項有投資（超過 4 點；2 點這種零頭不算），降低的那一項沒有投資（4 點以內）；中性 nature 都適合。每個分配配上適合的 nature 裡最常見的；都不適合時用中性 nature。速度分組也只算適合的 nature。
-    - **Mega：** 和 Pikalytics 一樣拆開（持有該 Mega Stone 至少 20%），但數據是按種類的，所以各形態共用同一份清單。同一種類拆出的形態偏向的攻擊方明顯不同時（物攻減特攻的差距相差至少 40），物理型的 Mega 形態只取物攻投得較多的 SP 分配和物理、變化招式，特殊型的 Mega 形態相反；招式來自 Pikalytics 或 Smogon 時也照樣篩選。例如 Charizard-Mega-X 取物理配置，Mega-Y 取特殊配置。原形態不篩選；本身明顯是物理型的形態不會被分成特殊型，反之亦然。
+    - **Mega：** 和 Pikalytics 一樣拆開（持有該 Mega Stone 至少 20%），但數據是按種類的，所以各形態共用同一份清單。同一種類拆出的形態偏向的攻擊方明顯不同時（物攻減特攻的差距相差至少 40），物理型的 Mega 形態只取物攻投得較多的 SP 分配和物理、變化招式，特殊型的 Mega 形態相反；招式依序取 Pikalytics、Smogon、遊戲內數據裡第一個有至少 4 個該方招式的來源。沒有該方的 SP 分配時不用遊戲內的分配，改用 Smogon 的；留下的分配按比例放大，讓速度分組的比例和其他寶可夢可比。例如 Charizard-Mega-X 取物理配置，Mega-Y 取特殊配置。原形態不篩選；本身明顯是物理型的形態不會被分成特殊型，反之亦然。
     - **誰有合成 set：** 排名前 120 名，加上 Pikalytics 和 Smogon 使用率至少 1% 的。排名在 120 名之後、但上一個 regulation 有 set 的，也用這個 regulation 的遊戲內數據，不用舊的 set。
-    - **快取：** 只在 GitHub Actions 快取裡保留最近一天處理過的清單（不是原始檔），網站和 GitHub 鏡像都掛掉時最多沿用 3 天，並標示 "not updated today"。離線執行（--offline）不論多舊都用這份快取。
+    - **快取：** 只在 GitHub Actions 快取裡保留最近一天處理過的清單（不是原始檔），網站和 GitHub 鏡像都掛掉時最多沿用 3 天（數據本身也不能超過 7 天），並標示 "not updated today"。離線執行（--offline）不論多舊都用這份快取。
     - **部署檢查：** 每日部署前比較 usage set 數量（最多減少 50%）。這次有遊戲內數據時比總數；沒有時只比有使用率 % 的 set，而且線上版本至少有 20 個才比。換 regulation 那天不比較。
     - **使用條款：** 要求署名 "Battle data provided by Pokémon Champions Battle Data" 加連結，顯示在每頁的頂部和 team builder 的來源說明；不可轉存成鏡像或檔案庫。
   - **每個欄位的優先順序：**
     - 招式、道具、特性：Pikalytics → 當前 Smogon → 遊戲內數據。前面的來源缺某一欄時，那一欄用下一個來源的。
     - nature + SP：遊戲內數據（每天更新，而且就是遊戲本身的天梯）→ 當前 Smogon → 上一個 regulation 的 Smogon。
   - **使用率：** 有 Pikalytics 或 Smogon 的使用率就顯示 %；只有遊戲內數據的，顯示遊戲內排名，例如 "#5 in-game"。
-  - **排序：** 有使用率的按使用率；只有排名的接在後面，按排名；只有上一個 regulation 數據的排最後。
+  - **排序：** 有使用率的按使用率；只有排名的接在後面，按排名（同一種類拆出的形態排名相同，用得多的形態在前，例如只有 25% 帶石頭時原形態排在 Mega 前面）；只有上一個 regulation 數據的排最後。
+  - 沒有任何招式數據的寶可夢不生成合成 set。
   - 一隻寶可夢在新 regulation 有數據（Pikalytics 或 Smogon 使用率至少 1%，或在遊戲內數據的前 120 名；120 名之後但上一個 regulation 有 set 的也算），才切換成新 regulation 的 set。
 - **Singles 只有合成 set**，因為沒有比賽隊伍表可用。BSS 現在主要靠遊戲內排位數據（Pikalytics 沒有 BSS，Smogon 要等月底）。
 - **實作時查到的限制（2026-12-05）：**
@@ -159,6 +161,7 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
 - **部分套用：** team builder 的 usage set 上方有 "Apply:" 勾選（Item / Ability / Moves / Nature + SPs，會記住）。只在格子已經是同一隻寶可夢時生效；新加入的寶可夢一定套用整個 set。沒勾 Ability 時特性一律不動（套用道具後變得不合法的話，提示訊息會說明，編輯區照常顯示警告）；勾了 Ability 但 usage set 的特性和結果的道具不合法時，保留原本的特性。
 - Speed Tiers 和 Matchups 使用和 calc 相同的「目前隊伍」（每個格式各記一支）。
 - **對話框（2026-12-09）：** 網站上所有對話框（calc 的 Paste、+ Usage、Screenshot，team builder 的 Import team、Import screenshots）點外面變暗的背景或按 Esc 都會關閉。按下和放開都在對話框外面才算，所以在對話框裡拖選文字、在外面放開不會關閉。共用 `web/tb/dom.js` 的 `showDialog()`。
+- **快取版本：** 頁面載入我們的腳本時帶內容雜湊（?abcd1234）。build 時 ES module 之間的 import 也加上雜湊，而且雜湊包含它依賴的檔案，所以任何一個檔案改了，所有用到它的 module 網址都會變，瀏覽器不會把新舊版本混在一起（`tools/transform.mjs` 的 versionModuleImports）。
 - **截圖匯入（team builder 的 "Import screenshots"，或匯入對話框裡的 "From in-game screenshots…"）：** 上傳遊戲內隊伍畫面的截圖（「わざ・もちもの / Moves & More」頁，加上可選的「Stats」頁），自動讀出隊伍。可以選檔、拖放或 Ctrl+V 貼上；同一頁再放一張會取代舊的。
   - 全部在瀏覽器裡完成，圖片不上傳。文字辨識用 Tesseract.js 7.0.0（從 jsDelivr 載入，固定版本加 SRI），引擎和語言數據第一次使用時下載（每種語言 1–3 MB），之後由瀏覽器快取。
   - 支援遊戲的 9 種語言（英、日、韓、簡中、繁中、法、德、西、意），在對話框裡選，會記住（`ext.tb.shotLang`），預設跟瀏覽器語言。

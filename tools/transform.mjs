@@ -58,6 +58,38 @@ function hashOf(file) {
   return crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
 }
 
+// Relative module imports: `from './x.js'`, `import './x.js'`, `import('./x.js')`.
+const IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g;
+
+/**
+ * Pages load our entry modules with a content hash (?abcd1234) so a new release is never mixed with
+ * an old cached copy. Their imports need the same, or a browser can run a new main.js against an
+ * old cached dom.js. Each import gets the hash of the imported file *after* its own imports were
+ * rewritten, so a change anywhere changes the URL of everything that depends on it.
+ */
+function versionModuleImports(dir) {
+  const hashes = new Map();
+  const visiting = new Set();
+  const finalHash = file => {
+    if (hashes.has(file)) return hashes.get(file);
+    if (visiting.has(file)) throw new Error(`import cycle through ${path.relative(dir, file)}`);
+    visiting.add(file);
+    const text = fs.readFileSync(file, 'utf8').replace(IMPORT, (match, before, quote, spec) => {
+      const target = path.resolve(path.dirname(file), spec);
+      if (!fs.existsSync(target)) throw new Error(`${path.relative(dir, file)} imports missing ${spec}`);
+      return `${before}${quote}${spec}?${finalHash(target)}${quote}`;
+    });
+    fs.writeFileSync(file, text);
+    visiting.delete(file);
+    const hash = crypto.createHash('md5').update(text).digest('hex').slice(0, 8);
+    hashes.set(file, hash);
+    return hash;
+  };
+  const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e =>
+    e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []);
+  for (const file of walk(dir)) finalHash(file);
+}
+
 function transformCalcPage(html, status, site) {
   const tag = file => `./ext/${file}?${hashOf(path.join(site, 'ext', file))}`;
   // Upstream's Google Analytics tag would report our visits to Smogon's analytics account.
@@ -136,6 +168,7 @@ function toolPage(page, status, site, engine) {
 
 export function transformSite(site, status) {
   fs.cpSync(WEB, path.join(site, 'ext'), {recursive: true});
+  versionModuleImports(path.join(site, 'ext'));
   const {usage, dexGeneratedAt} = writeSiteData(site);
   status.data = {
     usageGeneratedAt: usage.generatedAt,

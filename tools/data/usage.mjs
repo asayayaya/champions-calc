@@ -147,6 +147,7 @@ function composite(name, lists, spread, ourDex, format) {
   const {species, forme} = legal;
   const learnable = new Set(species.moves);
   const moves = lists.moves.map(([m]) => m).filter(m => learnable.has(m)).slice(0, 4);
+  if (!moves.length) return null; // no move data: no set (a gap set from last regulation may fill in)
   const item = forme ? forme.item :
     lists.items.map(([i]) => i).find(i => ourDex.items[i]?.formats.includes(format) && !ourDex.items[i].megaStone) || '';
   const ability = forme ? forme.ability :
@@ -191,13 +192,17 @@ function splitMegas(pokemon, ourDex) {
       if (!forme || !ourDex.formes[forme]) continue;
       rest -= pct;
       // A Mega forme holds its stone, nothing else (Speed Tiers reads Choice Scarf shares from items).
-      if (pct >= MEGA_SPLIT_MIN) out[forme] = {...lists, items: [[item, 100]], usage: lists.usage == null ? null : lists.usage * pct / 100};
+      // (formeShare: how many of the species' users this forme is, for ordering in-game ties.)
+      if (pct >= MEGA_SPLIT_MIN) {
+        out[forme] = {...lists, items: [[item, 100]], usage: lists.usage == null ? null : lists.usage * pct / 100, formeShare: pct};
+      }
     }
     if (rest >= MEGA_SPLIT_MIN) {
       out[name] = {
         ...lists,
         usage: lists.usage == null ? null : lists.usage * rest / 100,
         items: lists.items.filter(([i]) => !ourDex.items[i]?.megaStone),
+        formeShare: rest,
       };
     }
   }
@@ -258,7 +263,14 @@ function prepareInGame(pokemon, ourDex) {
   const out = {};
   for (const [name, lists] of Object.entries(pokemon)) {
     const side = sideFor(name, bySpecies[ourDex.formes[name]?.base || name], ourDex);
-    const spreadData = side ? spreadsForSide(lists.spreadData, side) : lists.spreadData;
+    let spreadData = lists.spreadData;
+    if (side) {
+      // Only this side's spreads (none: no in-game spread, Smogon's is used instead), weighted up
+      // so their shares stay comparable with other Pokémon's (Speed Tiers cuts rows under 10%).
+      const kept = spreadsForSide(lists.spreadData, side);
+      const scale = kept.length ? lists.spreadData.reduce((t, x) => t + x.pct, 0) / kept.reduce((t, x) => t + x.pct, 0) : 0;
+      spreadData = kept.map(x => ({...x, pct: x.pct * scale}));
+    }
     const category = side === 'atk' ? 'Physical' : 'Special';
     const moves = side ? lists.moves.filter(([m]) => [category, 'Status'].includes(ourDex.moves[m]?.category)) : lists.moves;
     out[name] = {
@@ -304,11 +316,13 @@ export async function buildUsage(sim, ourDex, info, battleData = null) {
         ['in-game data', inGame?.[name]]]);
       // A narrowed Mega forme (see sideFor): its moves must match its spreads' side whichever source
       // they came from (Pikalytics also files Mega users under the species).
+      // The first source with 4+ moves of that side gives them.
       const side = inGame?.[name]?.side;
       if (side) {
         const category = side === 'atk' ? 'Physical' : 'Special';
-        const moves = lists.moves.filter(([m]) => [category, 'Status'].includes(ourDex.moves[m]?.category));
-        if (moves.length >= 4) lists.moves = moves;
+        const ofSide = l => (l?.moves || []).filter(([m]) => [category, 'Status'].includes(ourDex.moves[m]?.category));
+        const moves = [pika?.pokemon[name], current?.pokemon[name], inGame[name]].map(ofSide).find(m => m.length >= 4);
+        if (moves) lists.moves = moves;
       }
       // Spreads: the in-game data (fresh every day, the game's own ladder; natures paired with
       // spreads by us), else this regulation's Smogon ladder, else last regulation's.
@@ -353,9 +367,12 @@ export async function buildUsage(sim, ourDex, info, battleData = null) {
 
     // This regulation first: by usage %, then (no % yet, in-game data only) by in-game ranking;
     // then Pokémon that only have last regulation's data.
+    // Formes of one species share its in-game rank: the more used forme first (base Heatran before
+    // Mega Heatran when only a quarter hold the stone).
     const group = e => (e.regulation !== info.regulation ? 2 : e.usage == null ? 1 : 0);
-    const sorted = Object.fromEntries(Object.entries(pokemon).sort(([, a], [, b]) =>
-      group(a) - group(b) || (group(a) === 1 ? a.rank - b.rank : b.usage - a.usage)));
+    const share = n => inGame?.[n]?.formeShare ?? 100;
+    const sorted = Object.fromEntries(Object.entries(pokemon).sort(([an, a], [bn, b]) =>
+      group(a) - group(b) || (group(a) === 1 ? a.rank - b.rank || share(bn) - share(an) : b.usage - a.usage)));
     result[format] = {
       format, formatId: currentId, regulation: info.regulation,
       sources: {pikalytics: pika?.source || null, smogon: current?.source || null, previous: previous?.source || null,

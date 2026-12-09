@@ -136,7 +136,12 @@ if (process.env.LIVE_STATUS_URL) {
       } else if (status.counts.usageInGame) {
         Object.assign(maxDrop, {usageDoubles: 0.5, usageSingles: 0.5});
       } else {
-        for (const key of ['usageDoublesMeasured', 'usageSinglesMeasured']) if (live.counts?.[key] >= 20) maxDrop[key] = 0.5;
+        for (const format of ['Doubles', 'Singles']) {
+          // A live site from before the in-game data counted only measured sets in its totals.
+          const key = `usage${format}Measured`;
+          if (live.counts && live.counts[key] == null && live.counts.usageInGame == null) live.counts[key] = live.counts[`usage${format}`];
+          if (live.counts?.[key] >= 20) maxDrop[key] = 0.5;
+        }
       }
       for (const [key, drop] of Object.entries(maxDrop)) {
         const before = live.counts?.[key];
