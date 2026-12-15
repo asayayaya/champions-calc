@@ -56,10 +56,14 @@ export function parseCsv(text) {
 
 // ---- Sets ----
 
-/** A team-builder set as a compact row: [species, item, ability, nature, [6 SPs] | null, [4 moves]]. */
+/**
+ * A team-builder set as a compact row: [species, item, ability, nature, [6 SPs] | null, [4 moves]],
+ * plus a 7th element 1 when the SPs are an estimate (not in the source).
+ */
 function packSet(set) {
   const moves = [...set.moves, '', '', '', ''].slice(0, 4);
-  return [set.species, set.item || '', set.ability || '', set.nature || 'Hardy', set.sps ? STATS.map(s => set.sps[s] || 0) : null, moves];
+  const row = [set.species, set.item || '', set.ability || '', set.nature || 'Hardy', set.sps ? STATS.map(s => set.sps[s] || 0) : null, moves];
+  return set.sps && set.spsEstimated ? [...row, 1] : row;
 }
 
 /** Old EV numbers (0-252) -> Stat Points, the way the Smogon calc converts them (as text.js does). */
@@ -186,7 +190,7 @@ async function limitlessTeams({tournaments, sim, ourDex, info, battleData}) {
           const nature = ourDex.natures[m.nature] ? m.nature : 'Hardy';
           const moves = [...new Set(m.moves)];
           const spread = estimate(m.forme, nature, moves);
-          const set = {species: base, item: m.item, ability: m.ability, nature, sps: spread?.sps || null, moves};
+          const set = {species: base, item: m.item, ability: m.ability, nature, sps: spread?.sps || null, spsEstimated: !!spread, moves};
           if (!allowedAbilities(set, ourDex).includes(set.ability)) set.ability = species.abilities[0];
           return set;
         });
@@ -327,6 +331,7 @@ async function vgcPastesTeams({sim, ourDex, info, battleData, pasteDir}) {
         const spread = estimators[regulation](megaForme(set, ourDex) || set.species, set.nature, set.moves);
         if (spread) {
           set.sps = spread.sps;
+          set.spsEstimated = true;
           estimated = true;
         }
       }
@@ -438,6 +443,7 @@ export async function buildTeams({sim, ourDex, info, tournaments, battleData, pa
   });
   console.log(`Team library: ${teams.length} teams (Limitless ${tournament.length}, VGCPastes ${pastes.length}, ` +
     `merged ${tournament.length + pastes.length - teams.length})`);
+  // setEstimates: each set row says whether its SPs are estimated (older files only say it per team).
   return {generatedAt: new Date().toISOString(), format: 'Doubles', regulation: info.regulation, previous: info.previous || null,
-    sources, events, teams};
+    setEstimates: true, sources, events, teams};
 }

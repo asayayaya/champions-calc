@@ -32,6 +32,12 @@ export function loadLibrary() {
       if (team.source === 'tournament' && team.playerId && team.event?.url && !team.links?.limitless) {
         team.links = {limitless: `${team.event.url}/player/${encodeURIComponent(team.playerId)}/teamlist`, ...team.links};
       }
+      // Where each Pokémon's SPs come from: 'source', 'estimate' (usage data), 'none', or 'unknown'
+      // (an older file marks estimates per team only; team sheets never have SPs, so theirs are estimates).
+      team.spsFrom = team.sets.map(row => !row[4] ? 'none'
+        : row[6] ? 'estimate'
+        : data.setEstimates || !team.spsEstimated ? 'source'
+        : team.source === 'tournament' ? 'estimate' : 'unknown');
       team.sets = team.sets.map(([species, item, ability, nature, sps, moves]) => ({
         species, nickname: '', item, ability, nature,
         sps: Object.fromEntries(STATS.map((s, i) => [s, sps ? sps[i] : 0])), moves: [...moves],
@@ -104,14 +110,20 @@ const placingLabel = team => {
   return `${n}${suffix}`;
 };
 
-/** Notes for a team added to the Team Builder: where it came from. */
+/** The team's Pokémon whose SPs come from `from` (see spsFrom in loadLibrary). */
+const spsFromNames = (team, from) => team.sets.filter((s, i) => team.spsFrom[i] === from).map(s => s.species);
+
+/** Notes for a team added to the Team Builder: where it came from, and which SPs aren't the source's. */
 function teamNotes(team) {
+  const estimated = spsFromNames(team, 'estimate');
+  const none = spsFromNames(team, 'none');
   return [
     team.event && `${team.event.name}${team.placing != null ? ` · ${placingLabel(team)}` : ''}${team.event.players ? ` (${team.event.players} players)` : ''}`,
     team.player && `Player: ${team.player}${team.owner ? ` (${team.owner})` : ''}`,
     ...Object.values(team.links || {}),
-    team.spsEstimated ? 'Stat Points are estimates (the source has none).' : null,
-    team.spsMissing ? 'Some Pokémon have no Stat Points (none in the source and none to estimate from).' : null,
+    estimated.length ? `Estimated Stat Points (not in the source): ${estimated.length === team.sets.length ? 'all' : estimated.join(', ')}.`
+      : team.spsFrom.includes('unknown') ? 'Some Stat Points are estimates (not in the source).' : null,
+    none.length ? `No Stat Points (none in the source and none to estimate from): ${none.join(', ')}.` : null,
   ].filter(Boolean).join('\n');
 }
 
@@ -140,16 +152,17 @@ const TYPE_COLOR = {
 };
 
 /** One Pokémon of a team, laid out to read at a glance: who, item, ability, nature, SPs, moves. */
-function setCard(set, team) {
+function setCard(set, from) {
   const forme = battleForme(set);
   const n = dex.natures[set.nature];
   const nature = n?.plus && n.plus !== n.minus
     ? [set.nature, ' ', h('span', {class: 'ext-lib-up'}, `+${STAT_LABEL[n.plus]}`), ' ', h('span', {class: 'ext-lib-down'}, `−${STAT_LABEL[n.minus]}`)]
     : [set.nature];
   const total = STATS.reduce((t, s) => t + (set.sps[s] || 0), 0);
-  const sps = total
-    ? STATS.filter(s => set.sps[s]).map(s => h('span', {class: 'ext-lib-sp'}, h('b', null, set.sps[s]), ` ${STAT_LABEL[s]}`))
-    : [h('span', {class: 'ext-lib-muted'}, team.spsMissing ? 'No SPs' : '0 SPs')];
+  const sps = from === 'none' ? [h('span', {class: 'ext-lib-muted', title: 'None in the source, and no usage data to estimate them: they are 0'}, 'None in the source')]
+    : !total ? [h('span', {class: 'ext-lib-muted'}, '0 SPs')]
+    : [STATS.filter(s => set.sps[s]).map(s => h('span', {class: 'ext-lib-sp'}, h('b', null, set.sps[s]), ` ${STAT_LABEL[s]}`)),
+      from === 'estimate' ? h('span', {class: 'ext-lib-est-tag', title: 'Not in the source: estimated from usage data'}, 'estimate') : null];
   return h('div', {class: 'ext-lib-set'},
     h('div', {class: 'ext-lib-set-head'},
       sprite(forme, 'sm'),
@@ -165,11 +178,21 @@ function setCard(set, team) {
     })));
 }
 
+/** What the "SP estimate" marks mean for this team, or null when every SP is the source's own. */
+function spsNote(team) {
+  if (team.spsFrom.includes('unknown')) return 'Some of these SPs are estimated from usage data (the paste has none for them).';
+  if (!team.spsFrom.includes('estimate')) return null;
+  return team.source === 'tournament'
+    ? 'Team sheets have no SPs: the ones marked "estimate" come from usage data.'
+    : 'SPs marked "estimate" aren\'t in the paste: they come from usage data.';
+}
+
 /** The team's six sets as cards (the "Sets" section of a team). */
 function setsView(team) {
+  const note = spsNote(team);
   return h('div', null,
-    team.spsEstimated ? h('p', {class: 'ext-lib-muted ext-lib-sets-note'}, 'SPs are estimated from usage data (the source has none).') : null,
-    h('div', {class: 'ext-lib-set-grid'}, team.sets.map(set => setCard(set, team))));
+    note ? h('p', {class: 'ext-lib-muted ext-lib-sets-note'}, note) : null,
+    h('div', {class: 'ext-lib-set-grid'}, team.sets.map((set, i) => setCard(set, team.spsFrom[i]))));
 }
 
 function select(options, value, onChange, label) {
@@ -288,7 +311,9 @@ export function renderLibrary(container, {actions, format}) {
           h('button', {class: 'ext-lib-link', onclick: () => navigator.clipboard?.writeText(team.teamId).then(() => {
             status.textContent = 'Team ID copied.';
           })}, 'Copy')) : null,
-        team.spsEstimated ? h('span', {class: 'ext-lib-badge ext-lib-est', title: 'The team sheet has no Stat Points: they are estimated from usage data'}, 'SP estimate') : null,
+        team.spsEstimated ? h('span', {class: 'ext-lib-badge ext-lib-est', title: team.source === 'tournament'
+          ? 'The team sheet has no Stat Points: they are estimated from usage data'
+          : 'The paste has no Stat Points for some Pokémon: theirs are estimated from usage data (Show sets marks which)'}, 'SP estimate') : null,
         team.spsMissing ? h('span', {class: 'ext-lib-badge ext-lib-old', title: 'No Stat Points for some of these Pokémon (none in the source, and no usage data to estimate them): they are 0'}, 'No SPs for some') : null,
         Object.entries(team.links || {}).map(([k, url]) => h('a', {class: 'ext-lib-link', href: url, target: '_blank', rel: 'noopener'}, linkNames[k] || k))),
       // Built when opened: a page of 30 teams would otherwise make 180 set cards up front.

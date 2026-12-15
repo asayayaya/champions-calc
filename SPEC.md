@@ -169,17 +169,17 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
       - 每天從試算表的 htmlview 頁按名稱（"Champions M-D"）找出當前和上一個 regulation 的分頁，下載 CSV；欄位按標題名稱找，不靠位置。
       - 每列的 PokePaste 用 `/json` 端點下載，永久快取在 `data-cache/pastes/`（paste 不會改）；每次最多下載 300 個新的、每個間隔 0.8 秒、最多花 8 分鐘，其餘留到之後幾天（當前 regulation 的分頁先抓）。
       - 用和 team builder 匯入相同的規則解析（EVs 行是 SP，舊 EV 數字會換算）；有不合法寶可夢、道具或招式的隊伍不收。帶自己 Mega Stone 時可以寫 Mega 的特性（Mawile 的 Huge Power）。
-      - SP 不合規則（超過 32 或總共超過 66）或沒寫的，和比賽隊伍一樣估算。
+      - SP 不合規則（超過 32 或總共超過 66）或沒寫的，和比賽隊伍一樣估算。只估算缺的那幾隻，其餘保留 paste 的 SP；每隻都記下 SP 是不是估算的。
   - **整隊規則（兩個來源都一樣，和 team builder 相同）：** Species Clause、Item Clause、Mega Stone 只能給自己的寶可夢、招式學得會而且不重複、特性合法、nature 合法、SP 在 32 / 66 內；不合的整隊不收，部署前也檢查一次。
     - Showdown 天梯隊伍暫時不收。
   - **去重：** 同一選手（名字或 handle）、同樣 6 隻寶可夢、日期相差 7 天內，算同一支隊伍：保留 VGCPastes 那份（真實 SP），補上 Limitless 的比賽人數、連結、名次和戰績。一位選手可能用同一隊打幾場比賽，所以：paste 寫了比賽名稱時，只和名稱相同的那場合併（一方名稱的每個詞都在另一方裡，例如 "Sitrus Series #86" 和 "🍋Sitrus-Series🍋|Champions-MD|#86"）；沒寫的話選日期最近的。
-  - **檔案：** `ext/data/teams.json`（每隻寶可夢壓成一列：種類、道具、特性、nature、6 項 SP、4 個招式）。Limitless 的比賽排名快取改為存整列（選手、名次、戰績、隊伍），舊格式的快取會重抓一次。任一來源失敗不會讓更新失敗；都失敗時保留前一天的檔案，但換了 regulation 就不保留（舊隊伍可能已不合法）。部署前檢查每支隊伍都合法。
+  - **檔案：** `ext/data/teams.json`（每隻寶可夢壓成一列：種類、道具、特性、nature、6 項 SP、4 個招式；SP 是估算的再加一個 `1`，檔案標 `setEstimates: true`。沒有這個標記的舊檔案只知道整隊有沒有估算：比賽隊伍的 SP 全是估算，paste 隊伍只說「有些是估算」）。Limitless 的比賽排名快取改為存整列（選手、名次、戰績、隊伍），舊格式的快取會重抓一次。任一來源失敗不會讓更新失敗；都失敗時保留前一天的檔案，但換了 regulation 就不保留（舊隊伍可能已不合法）。部署前檢查每支隊伍都合法。
   - **搜尋和篩選：**
     - 文字搜尋（選手、Limitless 帳號、VGCPastes handle、標題、比賽、寶可夢、道具、Team ID；每個字都要符合）。
     - 包含 / 排除寶可夢（可多選，自動完成）。
     - 來源（比賽 / 選手和 creator）、名次（冠軍、前 4、8、16、32）、日期（7 / 14 / 30 天）、比賽人數、有 Team ID、只要真實 SP、regulation（當前 / 上一個 / 兩者）。
     - 排序：最佳名次（名次，再按比賽人數）、最新、最大比賽。每次顯示 30 支，"Show more" 再多顯示。篩選會記住（`ext.teams.filters.v1`）。
-  - **每支隊伍：** 6 隻圖示（帶 Mega 石的顯示 Mega）、標題或選手、比賽、名次、戰績、日期、來源；Team ID 可複製；Limitless 隊伍表、PokePaste、來源、影片連結；"Show sets" 展開 6 張小卡：每隻的圖示（帶 Mega 石的顯示 Mega）、道具、特性、nature（綠色 + 升、紅色 − 降）、有投的 SP、4 個按屬性上色的招式（滑鼠移上去看全名、屬性和分類）；SP 是估算的會註明。純文字用 "Copy as text"。
+  - **每支隊伍：** 6 隻圖示（帶 Mega 石的顯示 Mega）、標題或選手、比賽、名次、戰績、日期、來源；Team ID 可複製；Limitless 隊伍表、PokePaste、來源、影片連結；"Show sets" 展開 6 張小卡：每隻的圖示（帶 Mega 石的顯示 Mega）、道具、特性、nature（綠色 + 升、紅色 − 降）、有投的 SP、4 個按屬性上色的招式（長名字換行顯示全名；滑鼠移上去看屬性和分類）；估算的 SP 在那張卡標 "estimate"，上方一行說明（比賽隊伍：隊伍表沒有 SP；paste 隊伍：標了的不是 paste 的），來源和估算都沒有的寫 "None in the source"。加入 team builder 時，notes 列出哪幾隻的 SP 是估算的、哪幾隻沒有。純文字用 "Copy as text"。
   - **動作：**
     - "Add to Team Builder"：新增一支 VGC 隊伍，名稱是隊伍標題，Team ID 填入 rental code，備註記下比賽、選手和連結。先存檔再改記憶體，空間滿了不會改壞。
     - "Use as opponent"：成為 calc 的對手隊伍（同 Paste，清掉舊對手的 Mega 開關），格式切到 VGC（在 calc 的 Find team 裡也一樣）並打開 calc。

@@ -458,11 +458,13 @@ html.ext-dark .ext-lib-up { color: #69db7c; }
 html.ext-dark .ext-lib-down { color: #ff8787; }
 .ext-lib-sp b { font-variant-numeric: tabular-nums; }
 .ext-lib-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 2px; }
+/* Long names wrap rather than being cut off: the full name is always readable without hovering. */
 .ext-lib-move {
     padding: 2px 6px; border-radius: 4px; border-left: 3px solid var(--type);
     background: color-mix(in srgb, var(--type) 18%, transparent);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    line-height: 1.25; overflow-wrap: anywhere;
 }
+.ext-lib-est-tag { padding: 0 5px; border-radius: 8px; background: var(--lib-hover); color: var(--lib-muted); font-size: 10px; }
 .ext-lib-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ext-lib-btn {
     padding: 4px 10px; border: 1px solid var(--lib-border); border-radius: 5px;

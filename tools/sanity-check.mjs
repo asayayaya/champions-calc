@@ -117,7 +117,9 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
       const nums = sets.map(([name]) => dexData.species[name]?.num);
       const items = sets.map(([, item]) => item).filter(Boolean);
       if (new Set(nums).size !== nums.length || new Set(items).size !== items.length) return true;
-      return sets.some(([name, item, ability, nature, sps, moves]) => {
+      return sets.some(([name, item, ability, nature, sps, moves, estimated]) => {
+        // The 7th element, when there, marks estimated SPs: only 1, and only on a set with SPs.
+        if (estimated !== undefined && (estimated !== 1 || !sps)) return true;
         const species = dexData.species[name];
         if (!species || !species.formats.includes('Doubles') || !dexData.natures[nature]) return true;
         const mega = megaOf(name, item);
