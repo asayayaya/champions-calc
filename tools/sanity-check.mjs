@@ -106,13 +106,29 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
     console.log('WARN no team library (teams.json)');
   } else {
     const library = readJson(file);
-    const bad = library.teams.filter(t => (typeof t.event === 'string' && !library.events?.[t.event]) || t.sets.length < 1 || t.sets.length > 6 || t.sets.some(([name, item, ability, nature, sps, moves]) => {
-      const species = dexData.species[name];
-      if (!species || !species.formats.includes('Doubles') || !species.abilities.includes(ability)) return true;
-      if (item && !dexData.items[item]) return true;
-      if (sps && (sps.some(v => v > 32) || sps.reduce((x, y) => x + y, 0) > 66)) return true;
-      return moves.some(m => m && !species.moves.includes(m));
-    })).map(t => t.id);
+    // The Team Builder's rules (web/tb/legality.js): Species and Item Clause, Mega Stones on their own
+    // Pokémon (whose Mega's ability is then allowed), learnable moves without repeats, SP limits.
+    const megaOf = (name, item) => {
+      const mega = item && dexData.items[item]?.megaStone?.[name];
+      return mega && dexData.formes[mega] ? dexData.formes[mega] : null;
+    };
+    const teamBad = sets => {
+      if (sets.length < 1 || sets.length > 6) return true;
+      const nums = sets.map(([name]) => dexData.species[name]?.num);
+      const items = sets.map(([, item]) => item).filter(Boolean);
+      if (new Set(nums).size !== nums.length || new Set(items).size !== items.length) return true;
+      return sets.some(([name, item, ability, nature, sps, moves]) => {
+        const species = dexData.species[name];
+        if (!species || !species.formats.includes('Doubles') || !dexData.natures[nature]) return true;
+        const mega = megaOf(name, item);
+        if (!species.abilities.includes(ability) && mega?.ability !== ability) return true;
+        if (item && (!dexData.items[item] || (dexData.items[item].megaStone && !mega))) return true;
+        if (sps && (sps.some(v => v < 0 || v > 32) || sps.reduce((x, y) => x + y, 0) > 66)) return true;
+        const list = moves.filter(Boolean);
+        return !list.length || new Set(list).size !== list.length || list.some(m => !species.moves.includes(m));
+      });
+    };
+    const bad = library.teams.filter(t => (typeof t.event === 'string' && !library.events?.[t.event]) || teamBad(t.sets)).map(t => t.id);
     console.log(`${library.teams.length >= 50 ? 'ok  ' : 'WARN'} team library: ${library.teams.length} teams`);
     check(!bad.length, `team library: every team is legal${bad.length ? ` (not: ${bad.slice(0, 10).join(', ')})` : ''}`);
   }

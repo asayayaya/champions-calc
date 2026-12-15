@@ -449,5 +449,6 @@ html.ext-dark .ext-lib-old { background: #3d3412; color: #ffe8a3; }
 .ext-lib-btn:hover { border-color: var(--lib-accent); }
 .ext-lib-primary { background: var(--lib-accent); border-color: var(--lib-accent); color: #fff; }
 .ext-lib-more { margin: 10px auto 0; display: block; }
+.ext-lib-more[hidden] { display: none; }
 .ext-lib-status { font-size: 12px; color: var(--lib-muted); }
 .ext-lib-in-dialog { max-height: 72vh; overflow-y: auto; }

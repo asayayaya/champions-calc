@@ -78,8 +78,16 @@ if (!offline) {
       pasteDir: path.join(DATA_CACHE, 'pastes')});
     if (library.teams.length) fs.writeFileSync(path.join(DATA_CACHE, 'teams.json'), JSON.stringify({...meta, ...library}));
   } catch (err) {
+    const file = path.join(DATA_CACHE, 'teams.json');
+    let previous = null;
+    try {
+      previous = JSON.parse(fs.readFileSync(file, 'utf8')).regulation;
+    } catch (e) { /* none */ }
+    // Yesterday's library is only kept for the same regulation: after a change its teams may not be
+    // legal any more (and would be shown as the new regulation's).
+    if (previous && previous !== info.regulation) fs.rmSync(file, {force: true});
     console.warn(`WARNING: team library unavailable (${err.message}); ` +
-      (fs.existsSync(path.join(DATA_CACHE, 'teams.json')) ? 'keeping the previous copy.' : 'the Teams page will be empty.'));
+      (previous === info.regulation ? 'keeping the previous copy.' : 'the Teams page will be empty today.'));
   }
 }
 

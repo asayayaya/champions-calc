@@ -65,6 +65,50 @@ function packSet(set) {
 /** Old EV numbers (0-252) -> Stat Points, the way the Smogon calc converts them (as text.js does). */
 const evToSp = ev => (ev === 4 ? 1 : Math.ceil(ev / 8));
 
+/** The Mega forme a set turns into (it holds its own Mega Stone), or null (as web/tb/legality.js). */
+function megaForme(set, ourDex) {
+  const mega = set.item && ourDex.items[set.item]?.megaStone?.[set.species];
+  return (mega && ourDex.formes[mega]) ? mega : null;
+}
+
+/** Abilities a set may list: its species', plus its Mega's when it holds its stone (as legality.js). */
+function allowedAbilities(set, ourDex) {
+  const species = ourDex.species[set.species];
+  const mega = megaForme(set, ourDex);
+  return mega ? [...species.abilities, ourDex.formes[mega].ability] : species.abilities;
+}
+
+const validSps = sps => !!sps && STATS.every(s => Number.isInteger(sps[s]) && sps[s] >= 0 && sps[s] <= 32) &&
+  STATS.reduce((t, s) => t + sps[s], 0) <= 66;
+
+/**
+ * What makes a team unusable as it is, or null: the Team Builder's rules (web/tb/legality.js) —
+ * Species Clause, Item Clause, a Mega Stone only on its own Pokémon, moves it can learn (no
+ * repeats), an allowed ability, a real nature, Stat Points within 32 / 66.
+ */
+export function teamProblem(sets, ourDex) {
+  if (!sets.length || sets.length > 6) return `${sets.length} Pokémon`;
+  const nums = new Set();
+  const items = new Set();
+  for (const set of sets) {
+    const species = ourDex.species[set.species];
+    if (!species?.formats.includes('Doubles')) return `${set.species} not legal`;
+    if (nums.has(species.num)) return `two ${set.species}`;
+    nums.add(species.num);
+    if (set.item) {
+      if (items.has(set.item)) return `two ${set.item}`;
+      items.add(set.item);
+      if (ourDex.items[set.item]?.megaStone && !megaForme(set, ourDex)) return `${set.species} with ${set.item}`;
+    }
+    if (!set.moves.length || new Set(set.moves).size !== set.moves.length) return `${set.species} moves`;
+    if (set.moves.some(m => !species.moves.includes(m))) return `${set.species} move not learnable`;
+    if (!allowedAbilities(set, ourDex).includes(set.ability)) return `${set.species} ability ${set.ability}`;
+    if (!ourDex.natures[set.nature]) return `nature ${set.nature}`;
+    if (set.sps && !validSps(set.sps)) return `${set.species} Stat Points`;
+  }
+  return null;
+}
+
 /**
  * Showdown / PokePaste text -> sets in our naming, or null with the reason when any Pokémon isn't
  * legal in Doubles now (species, item or a move). The EVs line holds Stat Points (Champions pastes).
@@ -98,7 +142,8 @@ export function parsePaste(text, resolve, ourDex) {
           if (stat) sps[stat] = Number(pm[1]);
         }
         if (STATS.some(s => sps[s] > 32)) for (const s of STATS) sps[s] = evToSp(sps[s]);
-        set.sps = sps;
+        // A spread that breaks the rules (a typo in the paste) is dropped and estimated instead.
+        set.sps = validSps(sps) ? sps : null;
       } else if ((m = /^(\w+)\s+Nature$/i.exec(line))) {
         if (ourDex.natures[m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()]) {
           set.nature = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
@@ -109,12 +154,14 @@ export function parsePaste(text, resolve, ourDex) {
         if (set.moves.length < 4 && !set.moves.includes(move)) set.moves.push(move);
       }
     }
-    if (!species.abilities.includes(set.ability)) set.ability = species.abilities[0];
+    // Its Mega's ability is allowed when it holds its stone (Mawile @ Mawilite: Huge Power).
+    if (!allowedAbilities(set, ourDex).includes(set.ability)) set.ability = species.abilities[0];
     if (!set.moves.length) return {error: `${base} has no moves`};
     sets.push(set);
   }
   if (!sets.length) return {error: 'no Pokémon'};
-  return {sets: sets.slice(0, 6)};
+  const problem = teamProblem(sets, ourDex);
+  return problem ? {error: problem} : {sets};
 }
 
 // ---- Limitless ----
@@ -137,10 +184,16 @@ async function limitlessTeams({tournaments, sim, ourDex, info, battleData}) {
           const base = ourDex.formes[m.forme]?.base || m.forme;
           const species = ourDex.species[base];
           const nature = ourDex.natures[m.nature] ? m.nature : 'Hardy';
-          const spread = estimate(m.forme, nature, m.moves);
-          return {species: base, item: m.item, ability: species.abilities.includes(m.ability) ? m.ability : species.abilities[0],
-            nature, sps: spread?.sps || null, moves: m.moves};
+          const moves = [...new Set(m.moves)];
+          const spread = estimate(m.forme, nature, moves);
+          const set = {species: base, item: m.item, ability: m.ability, nature, sps: spread?.sps || null, moves};
+          if (!allowedAbilities(set, ourDex).includes(set.ability)) set.ability = species.abilities[0];
+          return set;
         });
+        if (teamProblem(sets, ourDex)) {
+          dropped++;
+          continue;
+        }
         out.push({
           id: `L:${tournament.id}:${row.player || row.name}`,
           source: 'tournament',
@@ -152,7 +205,9 @@ async function limitlessTeams({tournaments, sim, ourDex, info, battleData}) {
           placing: Number.isInteger(row.placing) ? row.placing : null,
           record: row.record ? [row.record.wins, row.record.losses, row.record.ties] : null,
           date: tournament.date.slice(0, 10),
-          spsEstimated: true,
+          // Team sheets have no Stat Points: estimated where the usage data has a spread for the set.
+          spsEstimated: sets.some(x => x.sps),
+          spsMissing: sets.some(x => !x.sps),
           links: {limitless: row.player ? `${tournament.url}/player/${encodeURIComponent(row.player)}/teamlist` : `${tournament.url}/standings`},
           sets,
         });
@@ -222,9 +277,14 @@ async function pastesRows(gid) {
     }));
 }
 
-async function vgcPastesTeams({ourDex, info, pasteDir}) {
+async function vgcPastesTeams({sim, ourDex, info, battleData, pasteDir}) {
   const tabs = await sheetTabs();
   const resolve = makeResolver(ourDex);
+  // Pastes without (valid) Stat Points get estimates, like tournament team sheets.
+  const estimators = {
+    [info.regulation]: await spreadEstimator({sim, ourDex, info, battleData, current: true}),
+    ...(info.previous ? {[info.previous]: await spreadEstimator({sim, ourDex, info, battleData, current: false})} : {}),
+  };
   const out = [];
   const used = [];
   let dropped = 0, fetched = 0, waiting = 0;
@@ -261,6 +321,15 @@ async function vgcPastesTeams({ourDex, info, pasteDir}) {
         dropped++;
         continue;
       }
+      let estimated = false;
+      for (const set of parsed.sets) {
+        if (set.sps) continue;
+        const spread = estimators[regulation](megaForme(set, ourDex) || set.species, set.nature, set.moves);
+        if (spread) {
+          set.sps = spread.sps;
+          estimated = true;
+        }
+      }
       out.push({
         id: `P:${row.code}`,
         source: 'pastes',
@@ -273,7 +342,8 @@ async function vgcPastesTeams({ourDex, info, pasteDir}) {
         rank: row.rank || null,
         date: row.date,
         teamId: row.teamId || null,
-        spsEstimated: parsed.sets.some(s => !s.sps),
+        spsEstimated: estimated,
+        spsMissing: parsed.sets.some(x => !x.sps),
         links: {paste: `https://pokepast.es/${id}`, ...(row.source ? {source: row.source} : {}), ...(row.video ? {video: row.video} : {})},
         sets: parsed.sets,
       });
@@ -285,25 +355,45 @@ async function vgcPastesTeams({ourDex, info, pasteDir}) {
 
 // ---- Together ----
 
-/** Same player and the same six Pokémon within a week: one team (the paste keeps its real SPs). */
+/**
+ * Same player and the same six Pokémon within a week: one team (the paste keeps its real SPs and
+ * gets the tournament's size, link, placing and record). A player can bring one team to several
+ * events, so every candidate is kept: one whose event name matches the paste's wins; a paste that
+ * names a different event isn't merged; without an event name, the closest date wins.
+ */
 function dedupe(pastes, tournament) {
   const key = (name, sets) => `${toID(name)}|${sets.map(s => s.species).sort().join(',')}`;
   const byKey = new Map();
   for (const t of tournament) {
-    for (const name of [t.player, t.playerId]) if (name) byKey.set(key(name, t.sets), t);
+    for (const name of new Set([t.player, t.playerId].filter(Boolean).map(toID))) {
+      const k = key(name, t.sets);
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(t);
+    }
   }
+  // The same event written two ways ("Sitrus Series #86" / "🍋Sitrus-Series🍋|Champions-MD|#86"):
+  // every word of one is in the other.
+  const words = name => new Set(String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 || /\d/.test(w)));
+  const sameEvent = (a, b) => {
+    const x = words(a), y = words(b);
+    if (!x.size || !y.size) return false;
+    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    return [...small].every(w => big.has(w));
+  };
   const merged = new Set();
   for (const p of pastes) {
-    for (const name of [p.player, p.owner]) {
-      const t = name && byKey.get(key(name, p.sets));
-      if (!t || merged.has(t) || !p.date || Math.abs(Date.parse(p.date) - Date.parse(t.date)) > DEDUPE_DAYS * 86400000) continue;
-      merged.add(t);
-      p.event ||= t.event;
-      p.placing ??= t.placing;
-      p.record ||= t.record;
-      p.links.limitless = t.links.limitless;
-      break;
-    }
+    if (!p.date) continue;
+    const candidates = [...new Set([p.player, p.owner].filter(Boolean).flatMap(name => byKey.get(key(name, p.sets)) || []))]
+      .filter(t => !merged.has(t) && Math.abs(Date.parse(p.date) - Date.parse(t.date)) <= DEDUPE_DAYS * 86400000);
+    const t = p.event?.name
+      ? candidates.find(c => sameEvent(c.event.name, p.event.name))
+      : candidates.sort((a, b) => Math.abs(Date.parse(p.date) - Date.parse(a.date)) - Math.abs(Date.parse(p.date) - Date.parse(b.date)))[0];
+    if (!t) continue;
+    merged.add(t);
+    p.event = {...t.event, name: p.event?.name || t.event.name};
+    p.placing ??= t.placing;
+    p.record ||= t.record;
+    p.links.limitless = t.links.limitless;
   }
   return [...pastes, ...tournament.filter(t => !merged.has(t))];
 }
@@ -324,7 +414,7 @@ export async function buildTeams({sim, ourDex, info, tournaments, battleData, pa
       tournaments: tournaments.current.length + tournaments.previous.length};
   }
   try {
-    const r = await vgcPastesTeams({ourDex, info, pasteDir});
+    const r = await vgcPastesTeams({sim, ourDex, info, battleData, pasteDir});
     pastes = r.teams;
     sources.vgcpastes = {name: 'VGCPastes Repository', url: `${SHEET_URL}edit`, teams: r.teams.length, dropped: r.dropped, tabs: r.tabs};
   } catch (err) {

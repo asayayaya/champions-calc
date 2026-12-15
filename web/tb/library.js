@@ -36,7 +36,7 @@ export function loadLibrary() {
         species, nickname: '', item, ability, nature,
         sps: Object.fromEntries(STATS.map((s, i) => [s, sps ? sps[i] : 0])), moves: [...moves],
       }));
-      team.search = [team.player, team.owner, team.title, team.event?.name, team.rank, team.teamId, team.country,
+      team.search = [team.player, team.playerId, team.owner, team.title, team.event?.name, team.rank, team.teamId, team.country,
         ...team.sets.flatMap(s => [s.species, battleForme(s), s.item])].filter(Boolean).join(' ').toLowerCase();
       team.speciesIds = new Set(team.sets.map(s => toID(s.species)));
     }
@@ -75,7 +75,7 @@ export function filterTeams(data, f) {
     (!since || (t.date && t.date >= since)) &&
     (!f.minPlayers || (t.event?.players || 0) >= f.minPlayers) &&
     (!f.teamId || t.teamId) &&
-    (!f.realSps || !t.spsEstimated) &&
+    (!f.realSps || (!t.spsEstimated && !t.spsMissing)) &&
     include.every(id => t.speciesIds.has(id)) &&
     !exclude.some(id => t.speciesIds.has(id)) &&
     words.every(w => t.search.includes(w)));
@@ -110,7 +110,8 @@ function teamNotes(team) {
     team.event && `${team.event.name}${team.placing != null ? ` · ${placingLabel(team)}` : ''}${team.event.players ? ` (${team.event.players} players)` : ''}`,
     team.player && `Player: ${team.player}${team.owner ? ` (${team.owner})` : ''}`,
     ...Object.values(team.links || {}),
-    team.spsEstimated ? 'Stat Points are estimates (the team sheet has none).' : null,
+    team.spsEstimated ? 'Stat Points are estimates (the source has none).' : null,
+    team.spsMissing ? 'Some Pokémon have no Stat Points (none in the source and none to estimate from).' : null,
   ].filter(Boolean).join('\n');
 }
 
@@ -248,6 +249,7 @@ export function renderLibrary(container, {actions, format}) {
             status.textContent = 'Team ID copied.';
           })}, 'Copy')) : null,
         team.spsEstimated ? h('span', {class: 'ext-lib-badge ext-lib-est', title: 'The team sheet has no Stat Points: they are estimated from usage data'}, 'SP estimate') : null,
+        team.spsMissing ? h('span', {class: 'ext-lib-badge ext-lib-old', title: 'No Stat Points for some of these Pokémon (none in the source, and no usage data to estimate them): they are 0'}, 'No SPs for some') : null,
         Object.entries(team.links || {}).map(([k, url]) => h('a', {class: 'ext-lib-link', href: url, target: '_blank', rel: 'noopener'}, linkNames[k] || k))),
       h('details', {class: 'ext-lib-sets'}, h('summary', null, 'Sets'), h('pre', null, exportTeam({slots: team.sets}))),
       h('div', {class: 'ext-lib-actions'},

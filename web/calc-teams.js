@@ -664,6 +664,8 @@ function openLibraryDialog() {
         try {
           shiftOpponentMegaOff();
         } catch (err) { /* leftover Mega switches of the old roster: harmless */ }
+        // The library is VGC: switch the calculator to Doubles as the Teams page does.
+        if (Ext.getFormat() !== 'Doubles') Ext.setFormat('Doubles');
         registerAll();
         loaded.p2 = null;
         d.close();

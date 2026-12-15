@@ -123,13 +123,23 @@ export function makeResolver(ourDex) {
  * A team-sheet Pokémon's species in our naming. Its id is Showdown-style ("ninetales-alola",
  * "indeedee-f"); its name is the game's ("Alolan Ninetales", "Indeedee ♀"), so the id comes first.
  */
-export function sheetSpecies(mon, resolve) {
-  return resolve.species(mon.id) || resolve.species(mon.name);
+export function sheetSpecies(mon, resolve, ourDex = null) {
+  const name = resolve.species(mon.id) || resolve.species(mon.name);
+  const base = name && (ourDex?.formes[name]?.base || name);
+  // Not a legal species as written, but holding a Mega Stone: the stone says which one it is
+  // (Limitless lists Floette-Eternal holding Floettite as plain "floette").
+  if (ourDex && !ourDex.species[base]?.formats.includes('Doubles')) {
+    const item = resolve.item(mon.item);
+    const id = toID(mon.id || mon.name);
+    const holder = item && Object.keys(ourDex.items[item]?.megaStone || {}).find(sp => toID(sp).startsWith(id));
+    if (holder) return holder;
+  }
+  return name;
 }
 
 /** One team-sheet Pokémon -> {battle forme, set} in our naming, or null if it isn't legal now. */
 export function normalize(mon, resolve, ourDex) {
-  const name = sheetSpecies(mon, resolve);
+  const name = sheetSpecies(mon, resolve, ourDex);
   if (!name) return null;
   const base = ourDex.formes[name] ? ourDex.formes[name].base : name;
   const species = ourDex.species[base];
