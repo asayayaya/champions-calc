@@ -439,8 +439,30 @@ html.ext-dark .ext-lib-old { background: #3d3412; color: #ffe8a3; }
 .ext-lib-teamid code { font-size: 12px; font-weight: 600; }
 .ext-lib-link { border: 0; background: none; font: inherit; cursor: pointer; padding: 0 2px; text-decoration: none; }
 .ext-lib-link:hover { text-decoration: underline; }
-.ext-lib-sets summary { cursor: pointer; font-size: 12px; color: var(--lib-muted); }
-.ext-lib-sets pre { margin: 4px 0 0; font-size: 11px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+.ext-lib-sets summary { cursor: pointer; font-size: 12px; color: var(--lib-accent); width: fit-content; }
+.ext-lib-sets-note { margin: 4px 0 0; font-size: 11px; }
+.ext-lib-muted { color: var(--lib-muted); }
+.ext-lib-set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-top: 6px; }
+.ext-lib-set {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 6px 8px; border: 1px solid var(--lib-border); border-radius: 6px; font-size: 12px;
+}
+.ext-lib-set-head { display: flex; align-items: center; gap: 6px; }
+.ext-lib-set-head img { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.ext-lib-set-name { font-weight: 600; }
+.ext-lib-set-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.ext-lib-label { width: 46px; flex: none; font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--lib-muted); }
+.ext-lib-up { color: #2f9e44; font-weight: 600; }
+.ext-lib-down { color: #e03131; font-weight: 600; }
+html.ext-dark .ext-lib-up { color: #69db7c; }
+html.ext-dark .ext-lib-down { color: #ff8787; }
+.ext-lib-sp b { font-variant-numeric: tabular-nums; }
+.ext-lib-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 2px; }
+.ext-lib-move {
+    padding: 2px 6px; border-radius: 4px; border-left: 3px solid var(--type);
+    background: color-mix(in srgb, var(--type) 18%, transparent);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .ext-lib-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ext-lib-btn {
     padding: 4px 10px; border: 1px solid var(--lib-border); border-radius: 5px;

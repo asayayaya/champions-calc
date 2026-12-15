@@ -2,7 +2,7 @@
 // Limitless tournaments and the VGCPastes Repository, with search and filters. Shared by the Teams
 // page (web/pages/teams.js) and the calc's "Find team" dialog (web/calc-teams.js).
 
-import {STATS, battleForme, dex, toID} from './data.js';
+import {STATS, STAT_LABEL, battleForme, dex, toID} from './data.js';
 import {h, sprite} from './dom.js';
 import {loadStore, newTeam, saveStore, touch} from './store.js';
 import {exportTeam} from './text.js';
@@ -132,6 +132,46 @@ export function addToTeamBuilder(team) {
 
 // ---- UI ----
 
+// Type colours for the move chips (the usual in-game palette).
+const TYPE_COLOR = {
+  Normal: '#9fa19f', Fire: '#e62829', Water: '#2980ef', Electric: '#fac000', Grass: '#3fa129', Ice: '#3dcef3',
+  Fighting: '#ff8000', Poison: '#9141cb', Ground: '#915121', Flying: '#81b9ef', Psychic: '#ef4179', Bug: '#91a119',
+  Rock: '#afa981', Ghost: '#704170', Dragon: '#5060e1', Dark: '#624d4e', Steel: '#60a1b8', Fairy: '#ef70ef',
+};
+
+/** One Pokémon of a team, laid out to read at a glance: who, item, ability, nature, SPs, moves. */
+function setCard(set, team) {
+  const forme = battleForme(set);
+  const n = dex.natures[set.nature];
+  const nature = n?.plus && n.plus !== n.minus
+    ? [set.nature, ' ', h('span', {class: 'ext-lib-up'}, `+${STAT_LABEL[n.plus]}`), ' ', h('span', {class: 'ext-lib-down'}, `−${STAT_LABEL[n.minus]}`)]
+    : [set.nature];
+  const total = STATS.reduce((t, s) => t + (set.sps[s] || 0), 0);
+  const sps = total
+    ? STATS.filter(s => set.sps[s]).map(s => h('span', {class: 'ext-lib-sp'}, h('b', null, set.sps[s]), ` ${STAT_LABEL[s]}`))
+    : [h('span', {class: 'ext-lib-muted'}, team.spsMissing ? 'No SPs' : '0 SPs')];
+  return h('div', {class: 'ext-lib-set'},
+    h('div', {class: 'ext-lib-set-head'},
+      sprite(forme, 'sm'),
+      h('div', null,
+        h('div', {class: 'ext-lib-set-name'}, forme),
+        h('div', {class: 'ext-lib-muted'}, set.item || 'No item'))),
+    h('div', {class: 'ext-lib-set-line'}, h('span', {class: 'ext-lib-label'}, 'Ability'), set.ability || '—'),
+    h('div', {class: 'ext-lib-set-line'}, h('span', {class: 'ext-lib-label'}, 'Nature'), nature),
+    h('div', {class: 'ext-lib-set-line'}, h('span', {class: 'ext-lib-label'}, 'SPs'), sps),
+    h('div', {class: 'ext-lib-moves'}, set.moves.filter(Boolean).map(m => {
+      const type = dex.moves[m]?.type;
+      return h('span', {class: 'ext-lib-move', style: `--type: ${TYPE_COLOR[type] || '#888'}`, title: type ? `${m} (${type}, ${dex.moves[m].category})` : m}, m);
+    })));
+}
+
+/** The team's six sets as cards (the "Sets" section of a team). */
+function setsView(team) {
+  return h('div', null,
+    team.spsEstimated ? h('p', {class: 'ext-lib-muted ext-lib-sets-note'}, 'SPs are estimated from usage data (the source has none).') : null,
+    h('div', {class: 'ext-lib-set-grid'}, team.sets.map(set => setCard(set, team))));
+}
+
 function select(options, value, onChange, label) {
   const el = h('select', {class: 'ext-lib-input', 'aria-label': label, onchange: () => onChange(el.value)},
     options.map(([v, text]) => h('option', {value: String(v), selected: String(v) === String(value) || null}, text)));
@@ -251,7 +291,14 @@ export function renderLibrary(container, {actions, format}) {
         team.spsEstimated ? h('span', {class: 'ext-lib-badge ext-lib-est', title: 'The team sheet has no Stat Points: they are estimated from usage data'}, 'SP estimate') : null,
         team.spsMissing ? h('span', {class: 'ext-lib-badge ext-lib-old', title: 'No Stat Points for some of these Pokémon (none in the source, and no usage data to estimate them): they are 0'}, 'No SPs for some') : null,
         Object.entries(team.links || {}).map(([k, url]) => h('a', {class: 'ext-lib-link', href: url, target: '_blank', rel: 'noopener'}, linkNames[k] || k))),
-      h('details', {class: 'ext-lib-sets'}, h('summary', null, 'Sets'), h('pre', null, exportTeam({slots: team.sets}))),
+      // Built when opened: a page of 30 teams would otherwise make 180 set cards up front.
+      (() => {
+        const details = h('details', {class: 'ext-lib-sets'}, h('summary', null, 'Show sets'));
+        details.addEventListener('toggle', () => {
+          if (details.open && details.children.length === 1) details.append(setsView(team));
+        });
+        return details;
+      })(),
       h('div', {class: 'ext-lib-actions'},
         actions.map(a => {
           const button = h('button', {class: 'ext-lib-btn' + (a.primary ? ' ext-lib-primary' : ''), onclick: () => {

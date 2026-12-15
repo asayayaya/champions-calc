@@ -179,7 +179,7 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
     - 包含 / 排除寶可夢（可多選，自動完成）。
     - 來源（比賽 / 選手和 creator）、名次（冠軍、前 4、8、16、32）、日期（7 / 14 / 30 天）、比賽人數、有 Team ID、只要真實 SP、regulation（當前 / 上一個 / 兩者）。
     - 排序：最佳名次（名次，再按比賽人數）、最新、最大比賽。每次顯示 30 支，"Show more" 再多顯示。篩選會記住（`ext.teams.filters.v1`）。
-  - **每支隊伍：** 6 隻圖示（帶 Mega 石的顯示 Mega）、標題或選手、比賽、名次、戰績、日期、來源；Team ID 可複製；Limitless 隊伍表、PokePaste、來源、影片連結；可展開看 set。
+  - **每支隊伍：** 6 隻圖示（帶 Mega 石的顯示 Mega）、標題或選手、比賽、名次、戰績、日期、來源；Team ID 可複製；Limitless 隊伍表、PokePaste、來源、影片連結；"Show sets" 展開 6 張小卡：每隻的圖示（帶 Mega 石的顯示 Mega）、道具、特性、nature（綠色 + 升、紅色 − 降）、有投的 SP、4 個按屬性上色的招式（滑鼠移上去看全名、屬性和分類）；SP 是估算的會註明。純文字用 "Copy as text"。
   - **動作：**
     - "Add to Team Builder"：新增一支 VGC 隊伍，名稱是隊伍標題，Team ID 填入 rental code，備註記下比賽、選手和連結。先存檔再改記憶體，空間滿了不會改壞。
     - "Use as opponent"：成為 calc 的對手隊伍（同 Paste，清掉舊對手的 Mega 開關），格式切到 VGC（在 calc 的 Find team 裡也一樣）並打開 calc。
