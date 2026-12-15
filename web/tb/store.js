@@ -104,6 +104,25 @@ function readPresets() {
   }
 }
 
+// ---- The calc's opponent ("Pasted / picked" team), set from another page ----
+
+const OPPONENT_KEY = 'ext.opponent.v1';
+const MEGA_OFF_KEY = 'ext.calc.megaOff';
+
+/**
+ * Makes these sets the calc's opponent team (as its Paste button does). The opponent's per-slot Mega
+ * switches belong to the old roster, so they are cleared. Throws if the browser's storage is full
+ * (nothing changed then).
+ */
+export function setOpponent(name, slots) {
+  localStorage.setItem(OPPONENT_KEY, JSON.stringify({source: 'paste', teamId: null, pasted: {name, slots}}));
+  try {
+    const off = JSON.parse(localStorage.getItem(MEGA_OFF_KEY) || '{}');
+    for (const key of Object.keys(off)) if (key.startsWith('opponent:')) delete off[key];
+    localStorage.setItem(MEGA_OFF_KEY, JSON.stringify(off));
+  } catch (err) { /* leftover switches of the old roster: harmless */ }
+}
+
 // ---- "Your team" on the calc and tool pages: one remembered team per format ----
 
 const teamKey = format => `ext.calc.team.${format}`;

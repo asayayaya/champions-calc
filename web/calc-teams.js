@@ -5,11 +5,13 @@
 //  - Left strip (beside Pokémon 1): one of your teams, 6 slots; click to load into Pokémon 1.
 //    Changes made in the calc are temporary until you press "Save to team".
 //  - Right strip (beside Pokémon 2): the opponent's team: pasted (PokePaste/text), read from a team
-//    preview screenshot, one of your saved teams, or built from usage sets; click to load into Pokémon 2.
+//    preview screenshot, found in the team library, one of your saved teams, or built from usage sets;
+//    click to load into Pokémon 2.
 //  - A Pokémon holding its Mega Stone loads as its Mega forme; the "Mega" chip switches it back.
 
 import {FORMAT_LABEL, battleForme, dex, loadData, resolveSpecies, spriteUrls, usageList} from './tb/data.js';
 import {showDialog} from './tb/dom.js';
+import {addToTeamBuilder, renderLibrary, teamName} from './tb/library.js';
 import {allowedAbilities} from './tb/legality.js';
 import {STORAGE_KEY, emptySet, loadStore, newTeam, saveStore, touch} from './tb/store.js';
 import {fetchPokepaste, parseTeam, pokepasteId} from './tb/text.js';
@@ -403,6 +405,7 @@ function renderOpponentStrip() {
     el.append(h('div', {class: 'ext-strip-actions'},
       h('button', {class: 'ext-strip-btn', onclick: openPasteDialog}, 'Paste'),
       h('button', {class: 'ext-strip-btn', title: 'Read their team from a team preview screenshot', onclick: openScreenshotDialog}, 'Screenshot'),
+      h('button', {class: 'ext-strip-btn', title: 'Pick a team from tournaments, players and content creators', onclick: openLibraryDialog}, 'Find team'),
       h('button', {class: 'ext-strip-btn', disabled: slots.length >= 6, onclick: openUsageDialog}, '+ Usage'),
       h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: saveOpponentAsTeam}, 'Save as team'),
       h('button', {class: 'ext-strip-btn', disabled: !slots.length, onclick: clearOpponent}, 'Clear')));
@@ -642,6 +645,40 @@ function openScreenshotDialog() {
     renderStrips();
     toast(`Opponent: ${slots.length} Pokémon from the screenshot, with their Usage Composite sets.`);
   }
+}
+
+// ---- Opponent from the team library (tb/library.js) ----
+
+function openLibraryDialog() {
+  const body = h('div', {class: 'ext-lib ext-lib-in-dialog'});
+  const d = dialog('Find a team', [body], [h('button', {class: 'ext-strip-btn', onclick: () => d.close()}, 'Close')]);
+  d.classList.add('ext-dialog-wide');
+  renderLibrary(body, {
+    format: Ext.getFormat(),
+    actions: [
+      {label: 'Use as opponent', primary: true, run: team => {
+        const next = {source: 'paste', teamId: null, pasted: {name: teamName(team).slice(0, 80), slots: structuredClone(team.sets)}};
+        // Save first: if the browser's storage is full, this throws and the opponent stays as it was.
+        localStorage.setItem(OPPONENT_KEY, JSON.stringify(next));
+        opponent = next;
+        try {
+          shiftOpponentMegaOff();
+        } catch (err) { /* leftover Mega switches of the old roster: harmless */ }
+        registerAll();
+        loaded.p2 = null;
+        d.close();
+        renderStrips();
+        toast(`Opponent: ${next.pasted.name}`);
+      }},
+      {label: 'Add to Team Builder', run: team => {
+        addToTeamBuilder(team);
+        store = loadStore();
+        registerAll();
+        renderStrips();
+        return 'Added to the Team Builder.';
+      }},
+    ],
+  });
 }
 
 function saveOpponentAsTeam() {

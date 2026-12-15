@@ -41,6 +41,18 @@ both formats: VGC (doubles) and BSS (singles). It is built on top of
   - *Apply* (whole set or chosen parts) with Undo;
   - the most used Pokémon for an empty slot.
 
+### Teams
+A searchable library of whole VGC teams collected daily: every player's team sheet from Limitless
+tournaments, and top-player and content-creator teams from the VGCPastes Repository (with real SPs and
+in-game Team IDs).
+- **Search** players, events, creators, Pokémon and items.
+- **Filter** by Pokémon to include or exclude, source, placing, date, event size, Team ID, real SPs
+  and regulation. **Sort** by best placing, newest or biggest event.
+- **One click** to add a team to the Team Builder, or to make it the calculator's opponent (also
+  from the calc's "Find team" button).
+
+VGC only: no public source has whole BSS teams.
+
 ### Speed Tiers
 Your team's Speed among the most used Pokémon, built from their real Speed spreads. Options:
 - Trick Room;
@@ -72,7 +84,8 @@ your computer.
 | [Pikalytics](https://www.pikalytics.com/) | Daily VGC usage %, moves, items, abilities |
 | [Smogon usage stats](https://www.smogon.com/stats/) | Monthly ladder stats with nature + SP spreads (published after each month ends) |
 | [Pokémon Champions Battle Data](https://championsbattledata.com/) | The game's own ranked battle data, VGC and BSS, from a regulation's first day: moves, items, abilities, natures, SP spreads and ranking |
-| [Limitless](https://play.limitlesstcg.com/) | Open team sheets of VGC tournaments (32+ players, last 30 days) |
+| [Limitless](https://play.limitlesstcg.com/) | Open team sheets of VGC tournaments (32+ players, last 30 days): tournament sets and the team library |
+| [VGCPastes Repository](https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit) + [PokePaste](https://pokepast.es/) | Top-player and content-creator teams with real SPs and Team IDs (team library) |
 | [PokéAPI](https://pokeapi.co/) | Official names in 9 languages (screenshot import); Pokémon HOME renders (team preview recognition) |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) | Text recognition in the browser (loaded from jsDelivr on first use) |
 
@@ -116,6 +129,8 @@ Nothing upstream is edited, so upstream changes never conflict with ours.
 | `usage.mjs` | `usage.json` | Usage Composite sets per format, merged from Pikalytics, Smogon and in-game data. |
 | `battledata.mjs` | (used by usage/realsets) | The in-game data: picks the right season, falls back to the GitHub mirror, pairs natures with spreads, keeps a 3-day cache. |
 | `realsets.mjs` | `usage.json` → `formats.Doubles.real` | Tournament sets from Limitless team sheets. SPs are estimated from in-game or ladder spreads that suit each set. |
+| `limitless.mjs` | (used by realsets/teams) | Limitless tournaments of this regulation and their standings (player, placing, record, team sheet), cached once finished. |
+| `teams.mjs` | `teams.json` | The team library: Limitless teams (SPs estimated) and VGCPastes teams (PokePastes cached forever), deduplicated. |
 | `names.mjs` | `names/<lang>.json` | Official names in 9 languages for the screenshot import. |
 | `sprites.mjs` | `sprites.json` | A small shape and colour descriptor of each legal Pokémon's HOME render, for the team preview import. |
 | `update.mjs` | | Runs all of the above. The optional sources (Pikalytics, in-game data, Limitless, names, pictures) can fail without failing the update. |
@@ -130,7 +145,8 @@ push to `main`, and manually from the Actions tab.
 
 1. Detect the newest Champions regulation on Pokémon Showdown, and commit `state/regulation.json` if
    it changed.
-2. Restore the cache: tournament team sheets, names, picture descriptors and the last in-game data.
+2. Restore the cache: tournament standings, PokePastes, the team library, names, picture
+   descriptors and the last in-game data.
    Only new things get downloaded.
 3. Regenerate the data.
 4. Rebuild from the latest smogon/damage-calc and run its engine tests.
@@ -158,7 +174,8 @@ web/                          our CSS/JS, served at site/ext/
   calc-teams.js                 calc page: your team / opponent strips and dialogs
   tb/                           Team Builder (data, legality, store, text import/export, UI)
   tb/shot/                      screenshot reading: team screen (layout, ocr, read, ui), team preview (preview)
-  pages/                        Speed Tiers and Matchups
+  tb/library.js                 team library search, filters and cards (Teams page + calc dialog)
+  pages/                        Speed Tiers, Matchups and Teams
 SPEC.md                       product decisions and data rules (Chinese)
 ```
 

@@ -23,12 +23,15 @@ const PAGES = [
   {href: './teambuilder.html', label: 'Team Builder'},
   {href: './speed.html', label: 'Speed Tiers'},
   {href: './matchups.html', label: 'Matchups'},
+  {href: './teams.html', label: 'Teams'},
 ];
 
 // Our tool pages (pages/tool.html): title, ES module, and whether they run the damage engine.
+// (Teams: the team library.)
 export const TOOL_PAGES = [
   {file: 'speed.html', title: 'Speed Tiers', module: 'pages/speed.js', engine: false},
   {file: 'matchups.html', title: 'Matchups', module: 'pages/matchups.js', engine: true},
+  {file: 'teams.html', title: 'Teams', module: 'pages/teams.js', engine: false},
 ];
 
 function header(active) {

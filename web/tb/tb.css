@@ -300,3 +300,4 @@ tr.tb-invalid th, tr.tb-invalid td { color: var(--tb-invalid); font-weight: bold
 .tb-shot-check { background: var(--tb-warn-bg); border-color: var(--tb-warn-border); color: var(--tb-warn-text); }
 span.tb-shot-check { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--tb-warn-border); }
 .tb-shot-actions { margin-top: 6px; }
+a.tb-btn { text-decoration: none; }

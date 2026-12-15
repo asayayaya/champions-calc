@@ -40,6 +40,7 @@
     - 每個 set 至少要 2 支隊伍用過才列出。
     - 比賽名稱寫明是 Scarlet/Violet（SV、Regulation I 這類單字母 regulation）的不算。
     - 每天最多向 Limitless 抓 80 場比賽的隊伍表；已快取的不算在內，30 天內的合格比賽全部計入。
+    - 隊伍表裡寶可夢的名字是遊戲的寫法（"Alolan Ninetales"、"Eternal Flower Floette"、"Indeedee ♀"），所以先用它的 id（Showdown 寫法，"ninetales-alola"）對應。Mega Stone 的拼法和 Showdown 不同時（"Staraptorite"），按寶可夢名稱找對應的石頭。（2026-12-15 之前只用名字，這些寶可夢的比賽 set 一直被漏掉。）
     - 已結束比賽的隊伍表會快取在 GitHub Actions，每天只抓新的比賽。
     - Limitless 抓不到的話，那天就只顯示合成 set，不會讓整個更新失敗。
     - calc 裡的標示是 `Incineroar (Tournament #1 · 32 teams · SP estimate)`，team builder 裡可以展開看是哪些比賽。
@@ -160,6 +161,29 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
 - **自訂 SP preset：** calc 和 team builder 的 preset 列最後都有 "+ Save"，把當前 SP 存成有名字的 preset（不含 nature），兩邊共用，按 × 刪除。超過 32 或 66 點不能存。
 - **部分套用：** team builder 的 usage set 上方有 "Apply:" 勾選（Item / Ability / Moves / Nature + SPs，會記住）。只在格子已經是同一隻寶可夢時生效；新加入的寶可夢一定套用整個 set。沒勾 Ability 時特性一律不動（套用道具後變得不合法的話，提示訊息會說明，編輯區照常顯示警告）；勾了 Ability 但 usage set 的特性和結果的道具不合法時，保留原本的特性。
 - Speed Tiers 和 Matchups 使用和 calc 相同的「目前隊伍」（每個格式各記一支）。
+- **Teams 頁（隊伍庫，2026-12-15）：** 每日從網上收集的完整 VGC 隊伍，可以搜尋、篩選，一鍵加入 team builder 或成為 calc 的對手。
+  - **只有 VGC：** 沒有公開來源提供完整的 BSS 隊伍；切到 BSS 時頁面會說明。
+  - **來源：**
+    - **Limitless 比賽：** 和比賽 set 同一批比賽（當前 regulation，數據薄時也收上一個，標示），每位選手的隊伍都收，附名次、戰績、國家和隊伍表連結。隊伍表沒有 SP，用和比賽 set 相同的方法估算並標 "SP estimate"。標準化後有任何一隻不合法的隊伍不收。
+    - **VGCPastes Repository：** 社群整理的 Google 試算表，收錄頂尖選手和 content creator 的隊伍，有完整 SP、遊戲內 Team ID（rental code）、比賽和名次、來源和影片連結。
+      - 每天從試算表的 htmlview 頁按名稱（"Champions M-D"）找出當前和上一個 regulation 的分頁，下載 CSV；欄位按標題名稱找，不靠位置。
+      - 每列的 PokePaste 用 `/json` 端點下載，永久快取在 `data-cache/pastes/`（paste 不會改）；每次最多下載 300 個新的、每個間隔 0.8 秒、最多花 8 分鐘，其餘留到之後幾天（當前 regulation 的分頁先抓）。
+      - 用和 team builder 匯入相同的規則解析（EVs 行是 SP，舊 EV 數字會換算）；有不合法寶可夢、道具或招式的隊伍不收。
+    - Showdown 天梯隊伍暫時不收。
+  - **去重：** 同一選手（名字或 handle）、同樣 6 隻寶可夢、日期相差 7 天內，算同一支隊伍：保留 VGCPastes 那份（真實 SP），補上 Limitless 的比賽、名次和戰績。
+  - **檔案：** `ext/data/teams.json`（每隻寶可夢壓成一列：種類、道具、特性、nature、6 項 SP、4 個招式）。Limitless 的比賽排名快取改為存整列（選手、名次、戰績、隊伍），舊格式的快取會重抓一次。任一來源失敗不會讓更新失敗；都失敗時保留前一天的檔案。部署前檢查每支隊伍都合法。
+  - **搜尋和篩選：**
+    - 文字搜尋（選手、handle、標題、比賽、寶可夢、道具、Team ID；每個字都要符合）。
+    - 包含 / 排除寶可夢（可多選，自動完成）。
+    - 來源（比賽 / 選手和 creator）、名次（冠軍、前 4、8、16、32）、日期（7 / 14 / 30 天）、比賽人數、有 Team ID、只要真實 SP、regulation（當前 / 上一個 / 兩者）。
+    - 排序：最佳名次（名次，再按比賽人數）、最新、最大比賽。每次顯示 30 支，"Show more" 再多顯示。篩選會記住（`ext.teams.filters.v1`）。
+  - **每支隊伍：** 6 隻圖示（帶 Mega 石的顯示 Mega）、標題或選手、比賽、名次、戰績、日期、來源；Team ID 可複製；Limitless 隊伍表、PokePaste、來源、影片連結；可展開看 set。
+  - **動作：**
+    - "Add to Team Builder"：新增一支 VGC 隊伍，名稱是隊伍標題，Team ID 填入 rental code，備註記下比賽、選手和連結。先存檔再改記憶體，空間滿了不會改壞。
+    - "Use as opponent"：成為 calc 的對手隊伍（同 Paste，清掉舊對手的 Mega 開關），格式切到 VGC 並打開 calc。
+    - "Copy as text"：Showdown 格式。
+  - **其他入口：** calc 右邊 Opponent 的 "Find team"（對話框裡直接套用），team builder 左欄和空白頁的 "Browse teams"，以及匯入對話框的 "From the team library…"。
+  - 頁面註明來源：Limitless 和 VGCPastes Repository。
 - **對話框（2026-12-09）：** 網站上所有對話框（calc 的 Paste、+ Usage、Screenshot，team builder 的 Import team、Import screenshots）點外面變暗的背景或按 Esc 都會關閉。按下和放開都在對話框外面才算，所以在對話框裡拖選文字、在外面放開不會關閉。共用 `web/tb/dom.js` 的 `showDialog()`。
 - **快取版本：** 頁面載入我們的腳本時帶內容雜湊（?abcd1234）。build 時 ES module 之間的 import 也加上雜湊，而且雜湊包含它依賴的檔案，所以任何一個檔案改了，所有用到它的 module 網址都會變，瀏覽器不會把新舊版本混在一起（`tools/transform.mjs` 的 versionModuleImports）。
 - **截圖匯入（team builder 的 "Import screenshots"，或匯入對話框裡的 "From in-game screenshots…"）：** 上傳遊戲內隊伍畫面的截圖（「わざ・もちもの / Moves & More」頁，加上可選的「Stats」頁），自動讀出隊伍。可以選檔、拖放或 Ctrl+V 貼上；同一頁再放一張會取代舊的。

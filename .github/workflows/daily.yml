@@ -60,6 +60,8 @@ jobs:
             data-cache/sprites
             data-cache/sprites.json
             data-cache/battledata
+            data-cache/pastes
+            data-cache/teams.json
           key: limitless-${{ github.run_id }}
           restore-keys: limitless-
 

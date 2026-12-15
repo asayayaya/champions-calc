@@ -132,6 +132,7 @@ function renderTeams() {
     h('div', {class: 'tb-team-tools'},
       h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'),
       h('button', {class: 'tb-btn', onclick: () => openShots('new')}, 'Import screenshots'),
+      h('a', {class: 'tb-btn', href: './teams.html', title: 'Teams from tournaments, players and content creators'}, 'Browse teams'),
       h('button', {class: 'tb-btn', onclick: backup}, 'Backup all teams'),
       h('label', {class: 'tb-btn'}, 'Restore backup',
         h('input', {type: 'file', accept: '.json,application/json', hidden: true, onchange: restore})))
@@ -180,11 +181,12 @@ function renderMain() {
   if (!t) {
     els.main.append(h('div', {class: 'tb-empty'},
       h('h2', null, state.store.teams.length ? 'Pick a team on the left' : 'Build your first team'),
-      h('p', null, 'Start from scratch, import a team from PokePaste or Showdown text, or read it from in-game screenshots.'),
+      h('p', null, 'Start from scratch, import a team from PokePaste or Showdown text, read it from in-game screenshots, or pick one from the team library.'),
       h('div', {class: 'tb-row'},
         h('button', {class: 'tb-btn tb-btn-primary', onclick: createTeam}, '+ New team'),
         h('button', {class: 'tb-btn', onclick: () => openImport('new')}, 'Import team'),
-        h('button', {class: 'tb-btn', onclick: () => openShots('new')}, 'Import screenshots'))));
+        h('button', {class: 'tb-btn', onclick: () => openShots('new')}, 'Import screenshots'),
+        h('a', {class: 'tb-btn', href: './teams.html'}, 'Browse teams'))));
     return;
   }
   els.main.append(renderTeamHeader(t), renderTeamIssues(t), renderSlots(t));
@@ -850,7 +852,8 @@ function openImport(mode) {
       h('button', {class: 'tb-btn tb-btn-primary', onclick: run}, 'Import'),
       h('button', {class: 'tb-btn', onclick: () => dialog.close()}, 'Cancel'),
       h('span', {class: 'tb-spacer'}),
-      h('button', {class: 'tb-btn', onclick: () => { dialog.close(); openShots(mode); }}, 'From in-game screenshots…')));
+      h('button', {class: 'tb-btn', onclick: () => { dialog.close(); openShots(mode); }}, 'From in-game screenshots…'),
+      mode === 'new' ? h('a', {class: 'tb-btn', href: './teams.html'}, 'From the team library…') : null));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   showDialog(dialog);

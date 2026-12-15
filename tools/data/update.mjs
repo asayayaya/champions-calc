@@ -3,6 +3,7 @@
 //   usage.json  Usage Composite sets per format (from Pikalytics + Smogon stats), plus real Doubles
 //               sets from tournament team sheets (Limitless) under formats.Doubles.real
 //   names/<lang>.json  official names per game language (PokéAPI), for the screenshot import
+//   teams.json  the team library: whole VGC teams from Limitless and the VGCPastes Repository
 //   sprites.json  picture descriptors of every legal Pokémon (PokéAPI's HOME renders), for the
 //                 calc's team preview screenshot import
 // tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
@@ -17,6 +18,8 @@ import {buildSprites} from './sprites.mjs';
 import {regulationInfo} from './regulation.mjs';
 import {loadShowdown} from './showdown.mjs';
 import {buildRealSets} from './realsets.mjs';
+import {collectTournaments} from './limitless.mjs';
+import {buildTeams} from './teams.mjs';
 import {buildUsage} from './usage.mjs';
 
 export const DATA_CACHE = path.join(ROOT, 'data-cache');
@@ -57,13 +60,27 @@ try {
 } catch (err) {
   console.warn(`WARNING: no legality data for Reg ${info.previous}: ${err.message}`);
 }
+// Limitless tournaments (team sheets): for the tournament sets and the team library.
+let tournaments = null;
 try {
-  usage.Doubles.real = await buildRealSets({
-    sim: showdown.sim, ourDex: dex, prevDex, info, cacheDir: path.join(DATA_CACHE, 'limitless'), battleData,
-  });
+  tournaments = await collectTournaments({ourDex: dex, prevDex, info, cacheDir: path.join(DATA_CACHE, 'limitless')});
+  usage.Doubles.real = await buildRealSets({sim: showdown.sim, ourDex: dex, info, battleData, tournaments});
 } catch (err) {
   console.warn(`WARNING: tournament sets unavailable, using Usage Composite only: ${err.message}`);
   usage.Doubles.real = null;
+}
+
+// The team library (Teams page, calc "Find team"): Limitless teams + the VGCPastes Repository.
+// Optional: on failure the previous teams.json stays (the workflow caches it).
+if (!offline) {
+  try {
+    const library = await buildTeams({sim: showdown.sim, ourDex: dex, info, tournaments, battleData,
+      pasteDir: path.join(DATA_CACHE, 'pastes')});
+    if (library.teams.length) fs.writeFileSync(path.join(DATA_CACHE, 'teams.json'), JSON.stringify({...meta, ...library}));
+  } catch (err) {
+    console.warn(`WARNING: team library unavailable (${err.message}); ` +
+      (fs.existsSync(path.join(DATA_CACHE, 'teams.json')) ? 'keeping the previous copy.' : 'the Teams page will be empty.'));
+  }
 }
 
 // Names for the screenshot import. Optional too: if PokéAPI is down, keep the previous copy (the

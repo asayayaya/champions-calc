@@ -382,3 +382,72 @@ input.sps.ext-over {
 .ext-shot-select { flex: 1; padding: 3px 4px; font: inherit; }
 .ext-shot-check { background: #fff3bf; border: 1px solid #f0c000; color: #5c4400; }
 html.ext-dark .ext-shot-check { background: #3d3412; border-color: #a08300; color: #ffe8a3; }
+
+/* ---- Team library (Teams page and the calc's "Find team" dialog) ---- */
+.ext-lib {
+    --lib-border: var(--tb-border, var(--c-border));
+    --lib-panel: var(--tb-panel, var(--c-panel));
+    --lib-text: var(--tb-text, var(--c-text));
+    --lib-muted: var(--tb-muted, var(--c-muted));
+    --lib-hover: var(--tb-hover, var(--c-hover));
+    --lib-accent: var(--tb-accent, var(--c-accent));
+    color: var(--lib-text);
+    font-size: 13px;
+}
+.ext-dialog.ext-dialog-wide { width: min(980px, 95vw); }
+.ext-lib-intro { margin: 0 0 10px; }
+.ext-lib-controls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.ext-lib-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ext-lib-input {
+    padding: 4px 6px;
+    border: 1px solid var(--lib-border);
+    border-radius: 5px;
+    background: var(--lib-panel);
+    color: var(--lib-text);
+    font: inherit;
+}
+.ext-lib-search { width: 100%; box-sizing: border-box; padding: 6px 8px; }
+.ext-lib-species { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1; min-width: 260px; }
+.ext-lib-species-input { min-width: 150px; flex: 1; }
+.ext-lib-chip {
+    display: inline-flex; align-items: center; gap: 2px;
+    padding: 0 2px 0 4px; border: 1px solid var(--lib-border); border-radius: 12px; background: var(--lib-hover);
+}
+.ext-lib-chip img { width: 28px; height: 28px; object-fit: contain; }
+.ext-lib-chip-x { border: 0; background: none; color: var(--lib-muted); font: inherit; cursor: pointer; padding: 0 4px; }
+.ext-lib-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.ext-lib-summary { margin: 4px 0 8px; font-size: 12px; color: var(--lib-muted); }
+.ext-lib-summary a, .ext-lib-link { color: var(--lib-accent); }
+.ext-lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 8px; }
+.ext-lib-card {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 8px 10px; border: 1px solid var(--lib-border); border-radius: 8px; background: var(--lib-panel);
+}
+.ext-lib-head { display: flex; flex-direction: column; gap: 2px; }
+.ext-lib-sprites { display: flex; flex-wrap: wrap; }
+.ext-lib-sprites img { width: 48px; height: 48px; object-fit: contain; }
+.ext-lib-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ext-lib-meta { font-size: 11px; color: var(--lib-muted); }
+.ext-lib-badge {
+    display: inline-block; padding: 1px 7px; border-radius: 9px;
+    background: var(--lib-hover); font-size: 11px; white-space: nowrap;
+}
+.ext-lib-old { background: #fff3bf; color: #5c4400; }
+.ext-lib-est { color: var(--lib-muted); }
+html.ext-dark .ext-lib-old { background: #3d3412; color: #ffe8a3; }
+.ext-lib-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; }
+.ext-lib-teamid code { font-size: 12px; font-weight: 600; }
+.ext-lib-link { border: 0; background: none; font: inherit; cursor: pointer; padding: 0 2px; text-decoration: none; }
+.ext-lib-link:hover { text-decoration: underline; }
+.ext-lib-sets summary { cursor: pointer; font-size: 12px; color: var(--lib-muted); }
+.ext-lib-sets pre { margin: 4px 0 0; font-size: 11px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+.ext-lib-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ext-lib-btn {
+    padding: 4px 10px; border: 1px solid var(--lib-border); border-radius: 5px;
+    background: var(--lib-panel); color: var(--lib-text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.ext-lib-btn:hover { border-color: var(--lib-accent); }
+.ext-lib-primary { background: var(--lib-accent); border-color: var(--lib-accent); color: #fff; }
+.ext-lib-more { margin: 10px auto 0; display: block; }
+.ext-lib-status { font-size: 12px; color: var(--lib-muted); }
+.ext-lib-in-dialog { max-height: 72vh; overflow-y: auto; }

@@ -99,6 +99,25 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
   console.log(`${ok ? 'ok  ' : 'WARN'} picture descriptors for the team preview import`);
 }
 
+// The team library is optional (its sources may be down), but every team in it must be legal now.
+{
+  const file = path.join(SITE, 'ext', 'data', 'teams.json');
+  if (!fs.existsSync(file)) {
+    console.log('WARN no team library (teams.json)');
+  } else {
+    const library = readJson(file);
+    const bad = library.teams.filter(t => (typeof t.event === 'string' && !library.events?.[t.event]) || t.sets.length < 1 || t.sets.length > 6 || t.sets.some(([name, item, ability, nature, sps, moves]) => {
+      const species = dexData.species[name];
+      if (!species || !species.formats.includes('Doubles') || !species.abilities.includes(ability)) return true;
+      if (item && !dexData.items[item]) return true;
+      if (sps && (sps.some(v => v > 32) || sps.reduce((x, y) => x + y, 0) > 66)) return true;
+      return moves.some(m => m && !species.moves.includes(m));
+    })).map(t => t.id);
+    console.log(`${library.teams.length >= 50 ? 'ok  ' : 'WARN'} team library: ${library.teams.length} teams`);
+    check(!bad.length, `team library: every team is legal${bad.length ? ` (not: ${bad.slice(0, 10).join(', ')})` : ''}`);
+  }
+}
+
 // Tournament sets are optional (Limitless may be down), but whatever is there must be legal.
 const real = usageData.formats.Doubles?.real;
 if (real) {
