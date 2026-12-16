@@ -24,14 +24,16 @@ const PAGES = [
   {href: './speed.html', label: 'Speed Tiers'},
   {href: './matchups.html', label: 'Matchups'},
   {href: './teams.html', label: 'Teams'},
+  {href: './patch-notes.html', label: 'Patch notes'},
 ];
 
 // Our tool pages (pages/tool.html): title, ES module, and whether they run the damage engine.
-// (Teams: the team library.)
+// (Teams: the team library. Patch notes: what each regulation added and changed.)
 export const TOOL_PAGES = [
   {file: 'speed.html', title: 'Speed Tiers', module: 'pages/speed.js', engine: false},
   {file: 'matchups.html', title: 'Matchups', module: 'pages/matchups.js', engine: true},
   {file: 'teams.html', title: 'Teams', module: 'pages/teams.js', engine: false},
+  {file: 'patch-notes.html', title: 'Patch notes', module: 'pages/patch-notes.js', engine: false},
 ];
 
 function header(active) {

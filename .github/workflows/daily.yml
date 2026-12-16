@@ -50,7 +50,7 @@ jobs:
       # Team sheets of finished tournaments never change: keep them between runs so each day only
       # downloads the new tournaments from Limitless. The names (for the screenshot import) are kept
       # so a day when PokéAPI is down can reuse yesterday's; so are the picture descriptors (only new
-      # Pokémon are downloaded).
+      # Pokémon are downloaded), and today's regulation snapshot (the patch notes keep it after a change).
       - name: Restore cached tournament team sheets and names
         uses: actions/cache@v4
         with:
@@ -62,11 +62,24 @@ jobs:
             data-cache/battledata
             data-cache/pastes
             data-cache/teams.json
+            data-cache/regulation-snapshot.json
           key: limitless-${{ github.run_id }}
           restore-keys: limitless-
 
       - name: Update data (legality from Showdown, usage from Pikalytics + Smogon, tournament sets from Limitless)
         run: node tools/data/update.mjs
+
+      # After a regulation change, the data step keeps the regulation that ended (from yesterday's
+      # cached snapshot) in state/regulations/ for the patch notes: commit it so it is never lost.
+      - name: Save the last regulation's data if it was just kept
+        run: |
+          if [ -n "$(git status --porcelain -- state/regulations)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/regulations
+            git commit -m "Patch notes: keep the data of Reg $(node -p "require('./state/regulation.json').previous")"
+            git push
+          fi
 
       - name: Build from latest smogon/damage-calc and run engine tests
         run: node tools/build.mjs --test

@@ -2,6 +2,8 @@
 upstream/
 # Pokémon Showdown checkout (legality data source, fetched by tools/data/showdown.mjs)
 showdown/
+# Older Showdown versions, for past regulations (tools/regulation-snapshot.mjs)
+showdown-history/
 # Generated data (npm run data)
 data-cache/
 # Build output that gets deployed to GitHub Pages

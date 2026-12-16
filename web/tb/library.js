@@ -2,7 +2,7 @@
 // Limitless tournaments and the VGCPastes Repository, with search and filters. Shared by the Teams
 // page (web/pages/teams.js) and the calc's "Find team" dialog (web/calc-teams.js).
 
-import {STATS, STAT_LABEL, battleForme, dex, toID} from './data.js';
+import {STATS, STAT_LABEL, TYPE_COLOR, battleForme, dex, toID} from './data.js';
 import {h, sprite} from './dom.js';
 import {loadStore, newTeam, saveStore, touch} from './store.js';
 import {exportTeam} from './text.js';
@@ -143,13 +143,6 @@ export function addToTeamBuilder(team) {
 }
 
 // ---- UI ----
-
-// Type colours for the move chips (the usual in-game palette).
-const TYPE_COLOR = {
-  Normal: '#9fa19f', Fire: '#e62829', Water: '#2980ef', Electric: '#fac000', Grass: '#3fa129', Ice: '#3dcef3',
-  Fighting: '#ff8000', Poison: '#9141cb', Ground: '#915121', Flying: '#81b9ef', Psychic: '#ef4179', Bug: '#91a119',
-  Rock: '#afa981', Ghost: '#704170', Dragon: '#5060e1', Dark: '#624d4e', Steel: '#60a1b8', Fairy: '#ef70ef',
-};
 
 /** One Pokémon of a team, laid out to read at a glance: who, item, ability, nature, SPs, moves. */
 function setCard(set, from) {

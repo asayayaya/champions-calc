@@ -12,6 +12,21 @@ function testSet(species, ability, move, item = '') {
   };
 }
 
+/**
+ * A move's, item's or ability's description: {desc (short), long}. Showdown keeps them in its text data
+ * (with the Champions wording where it differs); older versions had them on the entry itself.
+ */
+export function describe(dex, table, entry) {
+  let text = null;
+  try {
+    text = dex.loadTextData?.()[table]?.[entry.id] || null;
+  } catch (err) { /* no text data in this version */ }
+  const mod = text && (text[dex.currentMod] || text.champions);
+  const short = entry.shortDesc || mod?.shortDesc || text?.shortDesc || '';
+  const long = entry.desc || mod?.desc || text?.desc || '';
+  return {desc: short || long, long: long && long !== short ? long : ''};
+}
+
 function stats(species) {
   return Object.fromEntries(STATS.map(s => [s, species.baseStats[s]]));
 }
@@ -42,7 +57,7 @@ export function buildDex(sim, formatIds) {
   for (const move of legalMoves) {
     out.moves[move.name] = {
       type: move.type, category: move.category, bp: move.basePower,
-      acc: move.accuracy === true ? null : move.accuracy, desc: move.shortDesc || move.desc || '',
+      acc: move.accuracy === true ? null : move.accuracy, desc: describe(dex, 'Moves', move).desc,
     };
   }
 
@@ -52,14 +67,15 @@ export function buildDex(sim, formatIds) {
       .filter(([, v]) => !v.ruleTable.isBanned('item:' + item.id))
       .map(([f]) => f);
     if (!formats.length) continue;
-    out.items[item.name] = {desc: item.shortDesc || item.desc || '', formats};
+    out.items[item.name] = {desc: describe(dex, 'Items', item).desc, formats};
     // {base species: Mega forme}; one stone can serve several formes (Tatsugirinite: all three Tatsugiri).
-    if (item.megaStone) out.items[item.name].megaStone = {...item.megaStone};
+    // (Older Showdown versions store one forme name, with the species in megaEvolves.)
+    if (item.megaStone) out.items[item.name].megaStone = typeof item.megaStone === 'string' ? {[item.megaEvolves]: item.megaStone} : {...item.megaStone};
   }
 
   for (const ability of dex.abilities.all()) {
     if (ability.isNonstandard || !ability.exists || ability.num <= 0) continue;
-    out.abilities[ability.name] = {desc: ability.shortDesc || ability.desc || ''};
+    out.abilities[ability.name] = {desc: describe(dex, 'Abilities', ability).desc};
   }
 
   const rejected = [];
@@ -104,5 +120,6 @@ export function buildDex(sim, formatIds) {
     }
   }
 
-  return {dex: out, rejected};
+  // simDex: Showdown's own data for the format (the patch notes read more fields from it).
+  return {dex: out, rejected, simDex: dex};
 }

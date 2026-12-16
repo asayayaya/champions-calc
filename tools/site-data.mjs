@@ -5,6 +5,7 @@
 //   site/ext/data/names/<lang>.json  official names per game language (screenshot import)
 //   site/ext/data/sprites.json     picture descriptors (team preview screenshot import)
 //   site/ext/data/teams.json       the team library (Teams page)
+//   site/ext/data/patch-notes.json what each regulation added and changed (Patch notes page)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,6 +43,8 @@ export function writeSiteData(site) {
   if (fs.existsSync(sprites)) fs.copyFileSync(sprites, path.join(out, 'sprites.json'));
   const teams = path.join(DATA_CACHE, 'teams.json');
   if (fs.existsSync(teams)) fs.copyFileSync(teams, path.join(out, 'teams.json'));
+  const notes = path.join(DATA_CACHE, 'patch-notes.json');
+  if (fs.existsSync(notes)) fs.copyFileSync(notes, path.join(out, 'patch-notes.json'));
 
   const dex = readJson(path.join(DATA_CACHE, 'dex.json'));
   const usage = readJson(path.join(DATA_CACHE, 'usage.json'));

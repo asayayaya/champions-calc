@@ -1,0 +1,37 @@
+{
+  "M-A": {
+    "start": "2026-04-08",
+    "end": "2026-06-17",
+    "version": "Launch",
+    "links": [
+      {"name": "Serebii: Regulation M-A", "url": "https://www.serebii.net/pokemonchampions/rankedbattle/regulationm-a.shtml"}
+    ]
+  },
+  "M-B": {
+    "start": "2026-06-17",
+    "end": "2026-09-09",
+    "version": "1.1.0",
+    "links": [
+      {"name": "Serebii: Regulation M-B", "url": "https://www.serebii.net/pokemonchampions/rankedbattle/regulationm-b.shtml"},
+      {"name": "Serebii: patch notes", "url": "https://www.serebii.net/pokemonchampions/patch.shtml"}
+    ]
+  },
+  "M-C": {
+    "start": "2026-09-09",
+    "end": "2026-12-02",
+    "version": "1.2.0",
+    "links": [
+      {"name": "Serebii: Regulation M-C", "url": "https://www.serebii.net/pokemonchampions/rankedbattle/regulationm-c.shtml"},
+      {"name": "Serebii: patch notes", "url": "https://www.serebii.net/pokemonchampions/patch.shtml"}
+    ]
+  },
+  "M-D": {
+    "start": "2026-12-02",
+    "end": "2027-03-03",
+    "version": "1.3.0",
+    "links": [
+      {"name": "Serebii: Regulation M-D", "url": "https://www.serebii.net/pokemonchampions/rankedbattle/regulationm-d.shtml"},
+      {"name": "Serebii: patch notes", "url": "https://www.serebii.net/pokemonchampions/patch.shtml"}
+    ]
+  }
+}

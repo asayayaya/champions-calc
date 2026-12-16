@@ -136,6 +136,21 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
   }
 }
 
+// The patch notes are optional too, but when there they must be for this regulation, newest first,
+// with every regulation but the first compared with the one before it.
+{
+  const file = path.join(SITE, 'ext', 'data', 'patch-notes.json');
+  if (!fs.existsSync(file)) {
+    console.log('WARN no patch notes (patch-notes.json)');
+  } else {
+    const notes = readJson(file);
+    const regs = notes.regulations || [];
+    const ok = regs[0]?.regulation === dexData.regulation && regs[0].current &&
+      regs.every((r, i) => (i === regs.length - 1 ? r.first : r.changes) && r.roster?.Doubles > 0);
+    check(ok, `patch notes: ${regs.map(r => r.regulation).join(', ') || 'none'}`);
+  }
+}
+
 // Tournament sets are optional (Limitless may be down), but whatever is there must be legal.
 const real = usageData.formats.Doubles?.real;
 if (real) {

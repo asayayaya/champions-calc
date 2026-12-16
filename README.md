@@ -53,6 +53,18 @@ in-game Team IDs).
 
 VGC only: no public source has whole BSS teams.
 
+### Patch notes
+What each regulation added and changed, newest first, from the launch regulation on:
+- new Pokémon, Mega Evolutions, items, moves and abilities;
+- balance changes to moves (power, accuracy, PP as the game shows it, effect chances and more),
+  abilities and items, with the description before and after;
+- moves added to or removed from Pokémon's movepools, grouped by move;
+- anything no longer allowed.
+
+A search finds a Pokémon, move, ability or item across every regulation. Each regulation links to
+Serebii's page and patch notes. Worked out daily from Pokémon Showdown's data (see below), so a new
+regulation gets its notes on its own.
+
 ### Speed Tiers
 Your team's Speed among the most used Pokémon, built from their real Speed spreads. Options:
 - Trick Room;
@@ -80,7 +92,8 @@ your computer.
 
 | Source | Used for |
 |---|---|
-| [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) | What is legal (species, moves per species, items, abilities); detecting a new regulation |
+| [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) | What is legal (species, moves per species, items, abilities) and their descriptions; detecting a new regulation; the patch notes (its data for each regulation) |
+| [Serebii](https://www.serebii.net/pokemonchampions/) | Regulation dates and game versions for the patch notes (checked by hand, linked from each regulation) |
 | [Pikalytics](https://www.pikalytics.com/) | Daily VGC usage %, moves, items, abilities |
 | [Smogon usage stats](https://www.smogon.com/stats/) | Monthly ladder stats with nature + SP spreads (published after each month ends) |
 | [Pokémon Champions Battle Data](https://championsbattledata.com/) | The game's own ranked battle data, VGC and BSS, from a regulation's first day: moves, items, abilities, natures, SP spreads and ranking |
@@ -118,6 +131,8 @@ extensions on top:
   loudly instead of shipping a broken page.
 - **`web/`** is our own CSS and JS (plain ES modules, no build step), served at `site/ext/`.
 - **`state/regulation.json`** holds the current regulation and the day it was first seen on Showdown.
+- **`state/regulations/`** keeps a snapshot of each past regulation for the patch notes, plus
+  `info.json` (dates, game versions and links, checked by hand).
 
 Nothing upstream is edited, so upstream changes never conflict with ours.
 
@@ -131,6 +146,7 @@ Nothing upstream is edited, so upstream changes never conflict with ours.
 | `realsets.mjs` | `usage.json` → `formats.Doubles.real` | Tournament sets from Limitless team sheets. SPs are estimated from in-game or ladder spreads that suit each set. |
 | `limitless.mjs` | (used by realsets/teams) | Limitless tournaments of this regulation and their standings (player, placing, record, team sheet), cached once finished. |
 | `teams.mjs` | `teams.json` | The team library: Limitless teams (SPs estimated) and VGCPastes teams (PokePastes cached forever), deduplicated. |
+| `patchnotes.mjs` | `patch-notes.json` | Each regulation compared with the one before: snapshots of what was legal and how it worked (species, Megas, items, moves, abilities), kept in `state/regulations/` once a regulation ends. |
 | `names.mjs` | `names/<lang>.json` | Official names in 9 languages for the screenshot import. |
 | `sprites.mjs` | `sprites.json` | A small shape and colour descriptor of each legal Pokémon's HOME render, for the team preview import. |
 | `update.mjs` | | Runs all of the above. The optional sources (Pikalytics, in-game data, Limitless, names, pictures) can fail without failing the update. |
@@ -146,9 +162,10 @@ push to `main`, and manually from the Actions tab.
 1. Detect the newest Champions regulation on Pokémon Showdown, and commit `state/regulation.json` if
    it changed.
 2. Restore the cache: tournament standings, PokePastes, the team library, names, picture
-   descriptors and the last in-game data.
+   descriptors, the last in-game data and the day's regulation snapshot.
    Only new things get downloaded.
-3. Regenerate the data.
+3. Regenerate the data. On the day a regulation changes, the one that ended is kept in
+   `state/regulations/` (from the cached snapshot of the day before) and committed.
 4. Rebuild from the latest smogon/damage-calc and run its engine tests.
 5. Sanity-check the result:
    - page wiring;
@@ -165,9 +182,11 @@ owner.
 
 ```
 .github/workflows/daily.yml   daily update & deploy
-pages/                        HTML templates: teambuilder.html, tool.html (Speed Tiers, Matchups)
+pages/                        HTML templates: teambuilder.html, tool.html (Speed Tiers, Matchups, Teams, Patch notes)
 state/regulation.json         current regulation
-tools/                        build, transform, sanity checks, local server, regulation check
+state/regulations/            past regulations' snapshots and their dates (patch notes)
+tools/                        build, transform, sanity checks, local server, regulation check,
+                              regulation-snapshot.mjs (a past regulation from Showdown's history)
 tools/data/                   data pipeline (see above)
 web/                          our CSS/JS, served at site/ext/
   ext.js, sets.js, sp.js        calc page: header, set labels, SP presets
@@ -175,12 +194,13 @@ web/                          our CSS/JS, served at site/ext/
   tb/                           Team Builder (data, legality, store, text import/export, UI)
   tb/shot/                      screenshot reading: team screen (layout, ocr, read, ui), team preview (preview)
   tb/library.js                 team library search, filters and cards (Teams page + calc dialog)
-  pages/                        Speed Tiers, Matchups and Teams
+  pages/                        Speed Tiers, Matchups, Teams and Patch notes
 SPEC.md                       product decisions and data rules (Chinese)
 ```
 
 Git-ignored: `upstream/` (smogon/damage-calc checkout), `showdown/` (Pokémon Showdown checkout),
-`data-cache/` (generated data and caches), `site/` (the built site).
+`showdown-history/` (older Showdown versions, for past regulations), `data-cache/` (generated data
+and caches), `site/` (the built site).
 
 ## Local development
 

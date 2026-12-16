@@ -6,6 +6,7 @@
 //   teams.json  the team library: whole VGC teams from Limitless and the VGCPastes Repository
 //   sprites.json  picture descriptors of every legal Pokémon (PokéAPI's HOME renders), for the
 //                 calc's team preview screenshot import
+//   patch-notes.json  what each regulation added and changed (state/regulations/ keeps past ones)
 // tools/build.mjs then copies it into the site. Run: npm run data [-- --offline]
 
 import fs from 'node:fs';
@@ -21,6 +22,7 @@ import {buildRealSets} from './realsets.mjs';
 import {collectTournaments} from './limitless.mjs';
 import {buildTeams} from './teams.mjs';
 import {buildUsage} from './usage.mjs';
+import {buildPatchNotes, keepPreviousRegulation, snapshotOf} from './patchnotes.mjs';
 
 export const DATA_CACHE = path.join(ROOT, 'data-cache');
 
@@ -29,7 +31,7 @@ const info = regulationInfo();
 const showdown = loadShowdown({offline});
 console.log(`Showdown @ ${showdown.commit.slice(0, 7)} (${showdown.date}); Reg ${info.regulation}`);
 
-const {dex, rejected} = buildDex(showdown.sim, info.formats);
+const {dex, rejected, simDex} = buildDex(showdown.sim, info.formats);
 if (rejected.length) console.log(`Not legal (${rejected.length}):`, rejected.slice(0, 20).join('; '));
 const generatedAt = new Date().toISOString();
 const meta = {generatedAt, regulation: info.regulation, showdown: {commit: showdown.commit, date: showdown.date}};
@@ -117,6 +119,21 @@ if (!offline) {
     console.warn(`WARNING: sprite descriptors unavailable (${err.message}); ` +
       (fs.existsSync(path.join(DATA_CACHE, 'sprites.json')) ? 'keeping the previous copy.' : 'the team preview import will not work.'));
   }
+}
+
+// Patch notes: each regulation against the one before. Today's snapshot is cached by the workflow, so
+// after a regulation change the one that ended is kept from it (state/regulations/, which the workflow
+// commits). Optional: without it the Patch notes page shows the previous copy.
+const snapshotCache = path.join(DATA_CACHE, 'regulation-snapshot.json');
+try {
+  keepPreviousRegulation({info, sim: showdown.sim, cacheFile: snapshotCache});
+  const snapshot = snapshotOf(dex, simDex, {regulation: info.regulation, start: info.since, showdown: meta.showdown, takenAt: generatedAt});
+  fs.writeFileSync(snapshotCache, JSON.stringify(snapshot));
+  const notes = buildPatchNotes({current: snapshot, info});
+  fs.writeFileSync(path.join(DATA_CACHE, 'patch-notes.json'), JSON.stringify({...meta, ...notes}));
+  console.log(`Patch notes: ${notes.regulations.map(r => r.regulation).join(', ')}`);
+} catch (err) {
+  console.warn(`WARNING: patch notes unavailable: ${err.message}`);
 }
 
 fs.writeFileSync(path.join(DATA_CACHE, 'dex.json'), JSON.stringify({...meta, ...dex}));

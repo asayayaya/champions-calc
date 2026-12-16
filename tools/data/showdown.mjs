@@ -8,10 +8,10 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {ROOT} from '../lib.mjs';
 
-const SHOWDOWN_URL = 'https://github.com/smogon/pokemon-showdown.git';
+export const SHOWDOWN_URL = 'https://github.com/smogon/pokemon-showdown.git';
 export const SHOWDOWN = path.join(ROOT, 'showdown');
 
-function run(cmd, cwd = ROOT) {
+export function run(cmd, cwd = ROOT) {
   console.log(`$ ${cmd}   (in ${path.relative(ROOT, cwd) || '.'})`);
   execSync(cmd, {cwd, stdio: 'inherit'});
 }

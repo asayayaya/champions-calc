@@ -12,7 +12,7 @@ export function previousRegulation(regulation) {
   return `${series}-${String.fromCharCode(letter.charCodeAt(0) - 1)}`;
 }
 
-function formatIds(regulation, vgcYear) {
+export function formatIds(regulation, vgcYear) {
   const reg = toID(regulation);
   return {
     Doubles: `gen9championsvgc${vgcYear}reg${reg}`,

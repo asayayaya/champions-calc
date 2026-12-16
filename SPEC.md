@@ -186,6 +186,17 @@ Doubles 真實 set 的數據管道排在第 3 或第 4 階段之後。
     - "Copy as text"：Showdown 格式。
   - **其他入口：** calc 右邊 Opponent 的 "Find team"（對話框裡直接套用），team builder 左欄和空白頁的 "Browse teams"，以及匯入對話框的 "From the team library…"。
   - 頁面註明來源：Limitless 和 VGCPastes Repository。
+- **Patch notes 頁（`patch-notes.html`，2026-12-16）：** 每個 regulation 新增和改了什麼，最新的在上面，從開服的 M-A 開始。
+  - **怎麼算出來：** 每個 regulation 存一份「快照」：當時合法的寶可夢（屬性、種族值、特性、招式表）、Mega、道具（含說明）、招式（屬性、分類、威力、命中、PP、先制度、範圍、追加效果機率、會心等級、連擊、吸血、反作用、回復、說明）、特性（說明）。只收有合法寶可夢能用的招式和特性（Showdown 列出它知道的全部）。每個 regulation 和前一個的快照比較，就是它的 patch notes。
+    - **PP：** 用遊戲裡顯示的數字：Champions 每招都有滿 PP Up，(基本 PP / 5 + 1) × 4（10 → 12，5 → 8），和官方 patch notes 一致。
+    - **說明：** Showdown 現在把說明放在 text data（有 Champions 自己的寫法時用那個），舊版放在招式本身；兩種都讀。只比較短說明，比較時忽略 Showdown 改過的寫法（1.5x / 1.5×、X*50 / X × 50、空白、Sunny Day / Sun、Rain Dance / Rain），一邊沒有說明時不算改動。長說明不比（Showdown 常改寫）。同一個函式也修好了 dex.json 的說明（之前 Showdown 改了存放位置，team builder 的招式、特性、道具說明一直是空的）。
+    - **招式表：** 按招式分組（「Psych Up：Alakazam、Starmie…」），和 Serebii 的寫法一樣。新招式自己列出誰學得會，不再出現在各寶可夢的改動裡；從遊戲移除的招式只列一次（附原本誰會）。只比兩個 regulation 都有的寶可夢。
+  - **過去的 regulation：** `state/regulations/<REG>.json`，取自 Showdown 在那個 regulation 最後一天的版本（下一個 regulation 的數據加進去之前）：M-A 是 9e03ca096（6/17），M-B 是 81c39fb3f（9/8），M-C 是 75b873fd9（12/1）。用 `tools/regulation-snapshot.mjs <REG> <commit> <開始> <結束>` 生成：在 `showdown-history/`（不下載檔案內容的 clone，git-ignored）checkout 那個 commit、build，再用同一套 legality 程式算出來。
+  - **之後的 regulation（自動）：** 每日更新把當天的快照存在 `data-cache/regulation-snapshot.json`（workflow 快取）。換 regulation 那天，前一天的快照就是剛結束那個 regulation 的最後狀態，存成 `state/regulations/<舊REG>.json`，workflow 在 data 步驟後 commit。快取不見時改用 Showdown 還保留的舊格式算，標 "approximate"（Showdown 可能已經用新數據跑舊格式，平衡改動可能漏掉）。目前的 regulation 每天和前一個比較，Showdown 補完數據後 notes 也會跟著更新。
+  - **日期、版本、連結：** `state/regulations/info.json`，手動從 Serebii 查證：M-A 2026-04-08 – 06-17（開服），M-B 06-17 – 09-09（1.1.0），M-C 09-09 – 12-02（1.2.0），M-D 12-02 – 2027-03-03（1.3.0）；每個連到 Serebii 的 regulation 頁和 patch notes 頁。新的 regulation 沒有這些資料時，開始日期用 `state/regulation.json` 的 since，結束日期用下一個的開始。
+  - **和官方對照（Serebii 的 patch notes）：** M-D 的招式表新增（Psych Up、Slack Off、Roost、Tailwind、Wonder Room、Play Rough）、5 個命中提升、Rock Slide 畏縮機率 30% → 20% 都對得上；M-C 的 Politoed 失去 Pound、Archaludon 失去 Mirror Coat 和 Metal Burst、Wish 和 Strength Sap PP 12 → 8 也對得上。Showdown 自己修的數據也會顯示成改動（頁面上有說明）。
+  - **頁面：** 頂部搜尋（寶可夢、招式、特性、道具，每個字都要符合；只顯示符合的項目、段落和 regulation，收起的清單會打開，清空後再收起）和跳到各 regulation 的按鈕。每個 regulation：日期、版本、寶可夢 / Mega / 道具數量、Serebii 連結、一行摘要，然後只顯示有內容的段落：新寶可夢、新 Mega（附 Mega Stone）、新道具、新招式（屬性顏色、分類、威力、命中、PP、說明、誰學得會）、新特性、招式改動（例如「Accuracy 90% → 100%」，說明改了就列出 Before / Now）、特性改動、道具改動、寶可夢和 Mega 的改動（屬性、種族值、特性、合法格式）、招式表新增和移除、不再可用的東西。只在 VGC 或 BSS 其中一邊合法的標 "VGC only" / "BSS only"。第一個 regulation（M-A）列出開服時的全部寶可夢、Mega 和道具（預設收起）。不再合法的寶可夢用快照裡的 Showdown 圖片 id 顯示圖片。
+  - **檔案：** `ext/data/patch-notes.json`（約 60 KB）。失敗不會讓更新失敗；部署前檢查最新的是當前 regulation，而且除了第一個之外每個都有比較結果。
 - **對話框（2026-12-09）：** 網站上所有對話框（calc 的 Paste、+ Usage、Screenshot，team builder 的 Import team、Import screenshots）點外面變暗的背景或按 Esc 都會關閉。按下和放開都在對話框外面才算，所以在對話框裡拖選文字、在外面放開不會關閉。共用 `web/tb/dom.js` 的 `showDialog()`。
 - **快取版本：** 頁面載入我們的腳本時帶內容雜湊（?abcd1234）。build 時 ES module 之間的 import 也加上雜湊，而且雜湊包含它依賴的檔案，所以任何一個檔案改了，所有用到它的 module 網址都會變，瀏覽器不會把新舊版本混在一起（`tools/transform.mjs` 的 versionModuleImports）。
 - **截圖匯入（team builder 的 "Import screenshots"，或匯入對話框裡的 "From in-game screenshots…"）：** 上傳遊戲內隊伍畫面的截圖（「わざ・もちもの / Moves & More」頁，加上可選的「Stats」頁），自動讀出隊伍。可以選檔、拖放或 Ctrl+V 貼上；同一頁再放一張會取代舊的。
