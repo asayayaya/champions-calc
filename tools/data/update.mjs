@@ -123,17 +123,25 @@ if (!offline) {
 
 // Patch notes: each regulation against the one before. Today's snapshot is cached by the workflow, so
 // after a regulation change the one that ended is kept from it (state/regulations/, which the workflow
-// commits). Optional: without it the Patch notes page shows the previous copy.
+// commits). Optional: on failure the previous copy stays (the workflow caches it), if it is for this regulation.
 const snapshotCache = path.join(DATA_CACHE, 'regulation-snapshot.json');
 try {
   keepPreviousRegulation({info, sim: showdown.sim, cacheFile: snapshotCache});
-  const snapshot = snapshotOf(dex, simDex, {regulation: info.regulation, start: info.since, showdown: meta.showdown, takenAt: generatedAt});
+  const snapshot = snapshotOf(dex, simDex, {regulation: info.regulation, previous: info.previous || null, start: info.since,
+    showdown: meta.showdown, takenAt: generatedAt});
   fs.writeFileSync(snapshotCache, JSON.stringify(snapshot));
   const notes = buildPatchNotes({current: snapshot, info});
   fs.writeFileSync(path.join(DATA_CACHE, 'patch-notes.json'), JSON.stringify({...meta, ...notes}));
   console.log(`Patch notes: ${notes.regulations.map(r => r.regulation).join(', ')}`);
 } catch (err) {
-  console.warn(`WARNING: patch notes unavailable: ${err.message}`);
+  const file = path.join(DATA_CACHE, 'patch-notes.json');
+  let previous = null;
+  try {
+    previous = JSON.parse(fs.readFileSync(file, 'utf8')).regulation;
+  } catch (e) { /* none */ }
+  if (previous && previous !== info.regulation) fs.rmSync(file, {force: true});
+  console.warn(`WARNING: patch notes unavailable (${err.message}); ` +
+    (previous === info.regulation ? 'keeping the previous copy.' : 'the Patch notes page will be empty today.'));
 }
 
 fs.writeFileSync(path.join(DATA_CACHE, 'dex.json'), JSON.stringify({...meta, ...dex}));

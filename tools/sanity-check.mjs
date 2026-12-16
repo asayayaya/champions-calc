@@ -146,8 +146,12 @@ for (const lang of ['en', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'es', 'i
     const notes = readJson(file);
     const regs = notes.regulations || [];
     const ok = regs[0]?.regulation === dexData.regulation && regs[0].current &&
-      regs.every((r, i) => (i === regs.length - 1 ? r.first : r.changes) && r.roster?.Doubles > 0);
+      regs.every((r, i) => (i === regs.length - 1 ? r.first : r.changes || r.missing) && r.roster?.Doubles > 0);
     check(ok, `patch notes: ${regs.map(r => r.regulation).join(', ') || 'none'}`);
+    // A regulation whose previous one wasn't kept has no changes listed (see patchnotes.mjs).
+    for (const r of regs.filter(r => r.missing)) {
+      console.log(`WARN patch notes: Reg ${r.regulation} has no changes (Reg ${r.missing} wasn't kept)`);
+    }
   }
 }
 

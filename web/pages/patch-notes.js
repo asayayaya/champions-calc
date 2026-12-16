@@ -147,7 +147,10 @@ function regulationView(r) {
     r.version && (/^\d/.test(r.version) ? `Ver. ${r.version}` : r.version),
     `${r.roster.Doubles} Pokémon`, `${r.roster.megas} Megas`, `${r.roster.items} items`,
   ].filter(Boolean).join(' · ');
-  const body = r.changes ? [summary(r.changes), ...changesView(r.changes)] : [
+  const body = r.missing ? [
+    h('p', {class: 'pn-summary pn-warn'}, `No changes listed: the data of Reg ${r.missing}, the regulation before it, wasn’t kept, ` +
+      'and comparing with an older one would mix two regulations’ changes. See the official notes above.'),
+  ] : r.changes ? [summary(r.changes), ...changesView(r.changes)] : [
     h('p', {class: 'pn-summary'}, 'The first regulation: everything that was legal at launch.'),
     section('Pokémon', r.first.pokemon.map(e => mon(e)), {grid: true, closed: true}),
     section('Mega Evolutions', r.first.megas.map(e => mon(e, h('span', {class: 'tb-muted tb-small'}, e.item))), {grid: true, closed: true}),
@@ -214,7 +217,7 @@ applyTheme();
 Promise.all([
   loadData(),
   fetch('./ext/data/patch-notes.json').then(res => {
-    if (!res.ok) throw new Error('the patch notes are not available on the site yet');
+    if (!res.ok) throw new Error('they aren’t available today (the daily update couldn’t make them). Try again tomorrow.');
     return res.json();
   }),
 ]).then(([, notes]) => render(notes)).catch(err => {

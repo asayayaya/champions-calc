@@ -85,7 +85,10 @@ export function keepPreviousRegulation({info, sim, cacheFile}) {
   if (!snapshot && info.previousFormats) {
     try {
       const {dex, simDex} = buildDex(sim, info.previousFormats);
-      snapshot = snapshotOf(dex, simDex, {regulation: info.previous, approximate: true, takenAt: new Date().toISOString()});
+      // It began when the newest regulation kept before it ended.
+      const before = readSnapshots().filter(x => x.end && x.end <= info.since).sort((a, b) => a.end.localeCompare(b.end)).at(-1);
+      snapshot = snapshotOf(dex, simDex, {regulation: info.previous, start: before?.end || null, previous: before?.regulation || null,
+        approximate: true, takenAt: new Date().toISOString()});
     } catch (err) {
       console.warn(`WARNING: no data for Reg ${info.previous} on Showdown: ${err.message}`);
     }
@@ -234,13 +237,17 @@ function roster(snapshot) {
 
 /**
  * Every regulation, newest first: {regulation, start, end, version, links, current, roster, changes}.
- * The first one has no changes, only its roster (pokemon / megas / items, by name).
+ * The first one has no changes, only its roster (pokemon / megas / items, by name). A regulation whose
+ * previous one wasn't kept has `missing: <that regulation>` instead of changes: comparing it with an
+ * older one would show two regulations' changes as one.
  */
 export function buildPatchNotes({current, info}) {
   const curated = fs.existsSync(INFO_FILE) ? JSON.parse(fs.readFileSync(INFO_FILE, 'utf8')) : {};
   const snapshots = readSnapshots().filter(s => s.regulation !== current.regulation);
   const startOf = s => s.start || curated[s.regulation]?.start || '';
-  snapshots.sort((a, b) => startOf(a).localeCompare(startOf(b)) || a.regulation.localeCompare(b.regulation));
+  // When a start isn't known, the end still puts it in order (every kept regulation has one).
+  const when = s => startOf(s) || s.end || curated[s.regulation]?.end || '';
+  snapshots.sort((a, b) => when(a).localeCompare(when(b)) || a.regulation.localeCompare(b.regulation));
   const all = [...snapshots, current];
   const regulations = all.map((snapshot, i) => {
     const known = curated[snapshot.regulation] || {};
@@ -261,6 +268,8 @@ export function buildPatchNotes({current, info}) {
         items: Object.entries(snapshot.items).filter(([, it]) => !it.megaStone).map(([name, it]) => ({name, formats: it.formats, desc: it.desc})),
       };
       for (const list of Object.values(entry.first)) sortByName(list);
+    } else if (snapshot.previous && snapshot.previous !== all[i - 1].regulation) {
+      entry.missing = snapshot.previous;
     } else {
       entry.changes = diffSnapshots(all[i - 1], snapshot);
     }
